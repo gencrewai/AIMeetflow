@@ -1,0 +1,152 @@
+name: meetflow
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: meetflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: meetflow_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - meetflow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d meetflow_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - meetflow_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: meetflow-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - meetflow_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - meetflow_net
+
+  minio:
+    image: minio/minio:latest
+    container_name: meetflow-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: meetflow-local
+      MINIO_ROOT_PASSWORD: meetflow-local-secret-change-me
+    ports:
+      - "9100:9000"
+      - "9101:9001"
+    volumes:
+      - meetflow_minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - meetflow_net
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: meetflow-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 meetflow-local meetflow-local-secret-change-me &&
+      (mc mb --ignore-existing local/meetflow-audio || true) &&
+      mc anonymous set download local/meetflow-audio || true
+      "
+    networks:
+      - meetflow_net
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    container_name: meetflow-api
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    env_file:
+      - ../../.env
+    ports:
+      - "${API_PORT:-4030}:4030"
+    volumes:
+      - ../../:/workspace
+      - /workspace/node_modules
+    command: ["pnpm", "--filter", "@meetflow/api", "dev"]
+    networks:
+      - meetflow_net
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/worker.Dockerfile
+    container_name: meetflow-worker
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    env_file:
+      - ../../.env
+    volumes:
+      - ../../:/workspace
+      - /workspace/node_modules
+    command: ["pnpm", "--filter", "@meetflow/worker", "dev"]
+    networks:
+      - meetflow_net
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+    container_name: meetflow-web
+    restart: "no"
+    depends_on:
+      - api
+    env_file:
+      - ../../.env
+    ports:
+      - "3030:3030"
+    volumes:
+      - ../../:/workspace
+      - /workspace/node_modules
+    command: ["pnpm", "--filter", "@meetflow/web", "dev"]
+    networks:
+      - meetflow_net
+
+volumes:
+  meetflow_pg_data:
+    driver: local
+  meetflow_redis_data:
+    driver: local
+  meetflow_minio_data:
+    driver: local
+
+networks:
+  meetflow_net:
+    driver: bridge

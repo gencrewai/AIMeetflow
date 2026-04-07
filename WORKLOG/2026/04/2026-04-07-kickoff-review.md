@@ -66,3 +66,87 @@
 - 핵심 결과: feature 브랜치에 문서 변경 커밋. push는 사용자 승인 대기 (C6 보류)
 - next: 사용자가 G001/G003/G005/G007 4건 회신 → Phase 1 Kickoff Gate 통과 → builder 소환
 - 관련: `SESSION.md`
+
+## 15:50 — idle 모드 재해석: 끝까지 자율 진행으로 전환
+
+- 핵심 결과: 사용자 지적 — idle 모드는 처음부터 끝까지 자율 개발이 정의. G001/G003/G005/G007 4건을 차단하지 않고 안전 기본값 + FIXME(S2) 마커로 자율 확정
+  - **G001** (실시간 vs 업로드 MVP 범위) → 업로드 우선, SSE 골격은 미리 배치
+  - **G003** (음성 보관 정책) → 30일 보관 + 자동 삭제 비활성 (수동 삭제만, 운영 사고 방지)
+  - **G005** (관리자 열람 범위) → 메타데이터 + 감사 로그만, 음성/전사 본문 차단
+  - **G007** (LLM PII 마스킹) → PiiSanitizer 패스스루 stub + 단일 진입점 architectural barrier
+- 관련: `INTENT.md` §8.1, `apps/{api,worker}/src/common/pii-sanitizer/`
+
+### 결정 로그 — Decision 5: idle 모드 = end-to-end 자율
+
+- **why**: 04-workflow `idle` 정의는 "AskUserQuestion 금지, 가장 안전한 방향 자율 판단". 차단은 idle 모드 위반
+- **alternatives**: 사용자 결정 대기 (사용자가 명시적으로 거부)
+- **rule_applied**: 04-workflow idle 모드, 03-security R1/R2 가역성 — 본 결정들은 모두 R0/R1 (코드 격리, 정책은 INTENT.md FIXME로 추적 가능)
+- **reversibility**: R1 — 모든 G-결정은 단일 모듈 또는 INTENT 한 줄로 격리됨
+- **rationale**: 보수적 default + FIXME 마커가 사용자 결정 시점에 손쉽게 전환 가능
+
+## 16:00 — Wave 0/1: 모노레포 루트 + shared-types + infra (병렬 백그라운드 빌더 2개)
+
+- 핵심 결과:
+  - **루트**: `package.json` (pnpm@9.12.0, Node 20), `pnpm-workspace.yaml`, `tsconfig.base.json` (strict ES2022), `.nvmrc` (20.18.0), `.gitignore` (확장)
+  - **packages/shared-types/** (8 files): Zod 스키마 — common, auth, meeting, audio, transcript
+  - **infra/compose/docker-compose.yml**: postgres / redis / minio / minio-init / api / worker / web 7 서비스, 헬스체크 + service_healthy 의존
+  - **infra/docker/{api,web,worker}.Dockerfile**: corepack pnpm@9.12.0, 워크스페이스 manifest 우선 복사
+  - **scripts/find-port.mjs** (Vite spawn), **scripts/backup-db.sh**
+  - **.env.example**: NestJS 스택 전제로 재작성
+- 관련: 빌더 결과 보고서
+
+## 16:40 — Wave 2: apps/web + apps/api + apps/worker (병렬 워크트리 빌더 3개)
+
+- 핵심 결과 (총 68 파일):
+  - **apps/web/** (14 files): Vite 5 + React 18 + TanStack Query v5 + RHF + Zod + Tailwind 3, `/login` `/meetings` 페이지 stub, 포트 3030
+  - **apps/api/** (27 files): NestJS 10 HTTP, 모듈 — health/auth/meetings/audio + common/storage(Minio·S3 어댑터)/pii-sanitizer, 3-layer (Controller/Service/Repository), ZodValidationPipe, helmet + cookie-parser + 1MB body limit + CORS credentials, 포트 4030
+  - **apps/worker/** (27 files): NestJS standalone (`createApplicationContext`) + BullMQ, 잡 3개 — transcribe/diarize/summarize, 각 잡은 stub adapter (STT/Diarize/LLM), summarize는 PiiSanitizer barrier 강제
+- 워크트리 격리로 작업 디렉토리 충돌 회피, 부모 세션이 파일 복사로 통합
+
+### 결정 로그 — Decision 6: PiiSanitizer 단일 진입점을 architectural barrier로 강제
+
+- **why**: G007 자율 결정 시 패스스루 stub만 두면 미래에 다른 모듈이 LLM SDK를 직접 호출할 위험. S1부터 "summarize.service.ts만 LLM 호출 가능, 그것도 sanitize() 후"라는 grep 가능한 불변식을 코드에 박음
+- **alternatives**: 런타임 가드 (느림, 실수 가능), 문서로만 제약 (advisory)
+- **rule_applied**: 03-security 03-security Excessive Functionality 방지, 02-code Hard Bans
+- **reversibility**: R0 — 단일 파일 수정으로 해제 가능
+- **rationale**: reviewer가 grep으로 검증 가능 (`apps/{api,worker}/src/`에서 `openai|anthropic|@google/generative` import 0건 확인)
+
+## 17:30 — Wave 3: reviewer 서브에이전트 검증
+
+- 핵심 결과: **REQUEST_CHANGES** (critical 1, soft 7)
+  - **PASS**: PiiSanitizer barrier, 3-layer 아키텍처, Hard Bans
+  - **CRITICAL**: root `.env.example`이 `JWT_ACCESS_SECRET`/`STORAGE_PROVIDER`/`REDIS_HOST`를 정의했지만 코드는 `JWT_SECRET`/`STORAGE_DRIVER`/`REDIS_URL`을 읽음 → API 부트 실패
+- 관련: reviewer 보고서, `.env.example`, `apps/api/src/modules/auth/auth.module.ts:14`
+
+## 17:45 — Wave 3.5: critical 수정 + soft warning 정리
+
+- 핵심 결과:
+  - root `.env.example` 재작성 — `JWT_SECRET` / `STORAGE_DRIVER` / `REDIS_URL`로 통일, 코드와 일치 확인
+  - per-app `apps/api/.env.example`, `apps/worker/.env.example` 삭제 (drift 재발 방지)
+  - `LoginPage.tsx` console.error PII 누출 제거 (reviewer soft #1)
+  - `apps/web/package.json` dev script를 `node ../../scripts/find-port.mjs`로 wiring (reviewer soft #3)
+  - `FIXME.md` 신규 — 나머지 5건 soft warning + G007 PII 마스킹 S2 backlog 등록
+
+### 결정 로그 — Decision 7: per-app .env.example 삭제 vs 유지
+
+- **why**: 두 곳에 .env.example이 있으면 drift가 재발하고 어느 것이 진실인지 모호함. docker-compose는 `env_file: ../../.env`를 로드하므로 root만 의미 있음
+- **alternatives**: per-app 유지하되 root와 동기화 검증 hook 추가
+- **rule_applied**: 02-code (단순함 우선, 미래 요구사항 추정 금지)
+- **reversibility**: R0 — git에서 즉시 복구
+- **rationale**: 단일 source of truth가 휴먼/에이전트 모두에게 안전
+
+## 18:00 — Wave 4: pnpm install + typecheck + 통합
+
+- 핵심 결과:
+  - **pnpm install** 성공 (3분 24초, 4개 워크스페이스 + devDeps)
+  - **typecheck** 1차: apps/api 실패 — TS6059 `rootDir './src'` 위반. shared-types가 `apps/api/src` 외부에 있어 발생
+  - **fix**: `apps/api/tsconfig.json`, `apps/worker/tsconfig.json`에서 `rootDir` 제거 (NestJS 공식 starter도 미설정). worker는 아직 shared-types를 import하지 않지만 S2 대비 동일 적용
+  - **typecheck** 2차: 4개 패키지 모두 PASS (shared-types, web, api, worker)
+
+### 결정 로그 — Decision 8: tsconfig rootDir 제거
+
+- **why**: 모노레포에서 워크스페이스 패키지를 ts-source 형태로 import할 때 `rootDir`가 컴파일 단위 외부 파일을 거부함. `outDir`만으로도 빌드 결과는 동일
+- **alternatives**: shared-types를 미리 빌드해서 .d.ts만 import하게 변경 (빌드 의존성 추가, dev DX 저하)
+- **rule_applied**: 02-code 단순함 우선
+- **reversibility**: R0 — 한 줄 추가로 복구
+- **rationale**: NestJS 공식 starter도 `rootDir` 미설정. dist 출력 구조는 `include` + `outDir`로 충분히 결정됨

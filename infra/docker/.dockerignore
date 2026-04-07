@@ -1,0 +1,12 @@
+node_modules
+dist
+build
+.git
+.env
+.env.local
+*.log
+coverage
+.turbo
+WORKLOG
+docs-plan
+ai_logs

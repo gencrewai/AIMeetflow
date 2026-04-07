@@ -1,0 +1,62 @@
+import 'reflect-metadata'
+import { NestFactory } from '@nestjs/core'
+import { Logger, ValidationPipe } from '@nestjs/common'
+import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express'
+import express from 'express'
+import helmet from 'helmet'
+import cookieParser from 'cookie-parser'
+import { AppModule } from './app.module'
+
+async function bootstrap(): Promise<void> {
+  const logger = new Logger('Bootstrap')
+  const server = express()
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    new ExpressAdapter(server),
+    {
+      // FIXME(S2): switch to a structured logger (pino) and integrate with audit trail
+      logger: ['log', 'warn', 'error', 'debug', 'verbose']
+    }
+  )
+
+  // Security: helmet sets sane HTTP headers (CSP, HSTS, X-Frame-Options, etc.)
+  app.use(helmet())
+
+  // Refresh-token cookie parser (httpOnly Secure SameSite=Lax)
+  app.use(cookieParser())
+
+  // Body size limit per 03-security: prevent oversized payloads
+  app.use(express.json({ limit: '1mb' }))
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }))
+
+  // Global validation pipe for class-validator DTOs.
+  // Zod-validated routes use the per-route ZodValidationPipe instead.
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true
+    })
+  )
+
+  // CORS — allow web app with credentials so refresh cookie can flow
+  const corsOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:3030'
+  app.enableCors({
+    origin: corsOrigin,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization']
+  })
+
+  const port = Number(process.env.PORT ?? 4030)
+  await app.listen(port)
+  logger.log(`meetflow api listening on http://localhost:${port}`)
+  logger.log(`CORS origin: ${corsOrigin}`)
+}
+
+bootstrap().catch((err: unknown) => {
+  // Use Logger so output is structured (no console.* per 02-code Hard Bans)
+  const logger = new Logger('Bootstrap')
+  logger.error('Failed to bootstrap meetflow api', err instanceof Error ? err.stack : String(err))
+  process.exit(1)
+})

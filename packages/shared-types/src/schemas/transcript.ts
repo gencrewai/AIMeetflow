@@ -1,0 +1,35 @@
+import { z } from 'zod'
+import { IdSchema, TimestampSchema } from './common'
+
+export const TranscriptSegmentSchema = z.object({
+  id: IdSchema,
+  meeting_id: IdSchema,
+  version: z.number().int().min(1),
+  speaker_id: IdSchema.nullable(),
+  start_ms: z.number().int().nonnegative(),
+  end_ms: z.number().int().positive(),
+  text: z.string()
+})
+export type TranscriptSegment = z.infer<typeof TranscriptSegmentSchema>
+
+export const TranscriptVersionSchema = z.object({
+  id: IdSchema,
+  meeting_id: IdSchema,
+  version: z.number().int().min(1),
+  created_at: TimestampSchema,
+  edited_by: IdSchema.nullable(),
+  is_current: z.boolean()
+})
+export type TranscriptVersion = z.infer<typeof TranscriptVersionSchema>
+
+export const SpeakerStatusSchema = z.enum(['auto', 'renamed', 'merged'])
+export type SpeakerStatus = z.infer<typeof SpeakerStatusSchema>
+
+export const SpeakerSchema = z.object({
+  id: IdSchema,
+  meeting_id: IdSchema,
+  label: z.string(),
+  display_name: z.string().nullable(),
+  status: SpeakerStatusSchema
+})
+export type Speaker = z.infer<typeof SpeakerSchema>

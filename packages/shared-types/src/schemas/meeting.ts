@@ -1,0 +1,40 @@
+import { z } from 'zod'
+import { IdSchema, TimestampSchema, PaginationQuerySchema } from './common'
+
+export const MeetingStatusSchema = z.enum([
+  'draft',
+  'recording',
+  'uploaded',
+  'processing',
+  'ready',
+  'failed'
+])
+export type MeetingStatus = z.infer<typeof MeetingStatusSchema>
+
+export const MeetingLanguageSchema = z.enum(['ko', 'en'])
+export type MeetingLanguage = z.infer<typeof MeetingLanguageSchema>
+
+export const CreateMeetingRequestSchema = z.object({
+  title: z.string().min(1).max(200),
+  scheduled_at: TimestampSchema.optional(),
+  language: MeetingLanguageSchema.default('ko')
+})
+export type CreateMeetingRequest = z.infer<typeof CreateMeetingRequestSchema>
+
+export const MeetingResponseSchema = z.object({
+  id: IdSchema,
+  title: z.string(),
+  status: MeetingStatusSchema,
+  language: MeetingLanguageSchema,
+  owner_id: IdSchema,
+  created_at: TimestampSchema,
+  updated_at: TimestampSchema,
+  scheduled_at: TimestampSchema.nullable()
+})
+export type MeetingResponse = z.infer<typeof MeetingResponseSchema>
+
+export const ListMeetingsQuerySchema = PaginationQuerySchema.extend({
+  status: MeetingStatusSchema.optional(),
+  q: z.string().optional()
+})
+export type ListMeetingsQuery = z.infer<typeof ListMeetingsQuerySchema>

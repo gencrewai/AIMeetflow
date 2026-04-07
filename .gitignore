@@ -2,6 +2,7 @@
 node_modules/
 __pycache__/
 .venv/
+.pnpm-store/
 
 # Environment — never commit
 .env
@@ -13,6 +14,8 @@ __pycache__/
 dist/
 build/
 .next/
+.turbo/
+*.tsbuildinfo
 
 # IDE
 .vscode/
@@ -31,7 +34,21 @@ backup_*.sql
 # Prisma
 .prisma/
 
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
 # AI logs raw exports
 ai_logs/done/
 
-# AI logs raw exports (keep curated logs)
+# Test coverage
+coverage/
+.nyc_output/
+
+# Local volumes
+infra/data/
+
+# Worktree (used by background agents)
+.worktrees/
