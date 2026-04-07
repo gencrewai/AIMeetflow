@@ -54,3 +54,6 @@ infra/data/
 
 # Worktree (used by background agents)
 .worktrees/
+
+# Transient marker created by .claude/hooks/require-smoke-after-controller-edit.mjs
+.claude/needs-smoke

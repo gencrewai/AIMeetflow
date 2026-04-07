@@ -27,6 +27,47 @@ for (const key of Object.keys(process.env)) {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Fail-fast env validation. Runs after the sanitize loop above and BEFORE
+// NestFactory.create — so a misconfigured env produces a clear, directive
+// error message instead of an opaque PrismaClient / @nestjs/config failure
+// 5 stack frames deep at boot.
+//
+// `passthrough()` lets other modules add their own keys without updating this
+// schema. We only enforce the keys this app actually depends on at boot.
+//
+// See FAILURE_LOG.md FAIL-001 and AI_AGENT_FAILURE_CASEBOOK.md Lesson 3.
+// ─────────────────────────────────────────────────────────────────────────────
+import { z } from 'zod'
+
+const EnvSchema = z
+  .object({
+    DATABASE_URL: z
+      .string()
+      .regex(
+        /^postgres(ql)?:\/\//,
+        'must start with postgresql:// or postgres:// (see FAILURE_LOG.md FAIL-001)'
+      ),
+    JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 chars (HS256 minimum)'),
+    REDIS_URL: z.string().regex(/^redis:\/\//, 'must start with redis://'),
+    CORS_ORIGIN: z.string().url().optional(),
+    PORT: z.coerce.number().int().positive().optional(),
+    NODE_ENV: z.enum(['development', 'test', 'production']).optional()
+  })
+  .passthrough()
+
+const envParse = EnvSchema.safeParse(process.env)
+if (!envParse.success) {
+  // Logger isn't bootstrapped yet, and this MUST surface before NestFactory.
+  // eslint-disable-next-line no-console
+  console.error('[boot] env validation failed:')
+  for (const issue of envParse.error.issues) {
+    // eslint-disable-next-line no-console
+    console.error(`  - ${issue.path.join('.')}: ${issue.message}`)
+  }
+  process.exit(1)
+}
+
 import { NestFactory } from '@nestjs/core'
 import { Logger, ValidationPipe } from '@nestjs/common'
 import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express'

@@ -487,6 +487,55 @@ Before moving from design to implementation, re-confirm that the work stays with
      Should we expand the scope, or exclude and proceed?"
 ```
 
+## Definition of Done (mandatory)
+
+`tsc` passing is **not** done. A change is done only when at least one
+happy-path execution against the affected route returns the expected status.
+See `docs/guide/AI_AGENT_FAILURE_CASEBOOK.md` Lesson 1 and `FAILURE_LOG.md`
+FAIL-001 / FAIL-002 for the concrete incidents this rule was forged from.
+
+| Change Type | Old "Done" (insufficient) | New "Done" (required) |
+|---|---|---|
+| New NestJS controller route | tsc passes | tsc + `pnpm smoke` covers route OR explicit curl evidence |
+| New NestJS module | tsc passes | tsc + boot ping (`GET /health`) + smoke for any new routes |
+| Prisma schema change | `migrate deploy` succeeded | + `prisma generate` + smoke involving the changed model |
+| New required `.env` key | `.env.example` synced | + boot-time `EnvSchema` (`apps/api/src/main.ts`) catches absence |
+| Pattern copy from existing module | "looks identical" | + Pattern Copy Verification block (below) executed |
+
+A step in SESSION.md `done:` may not be marked closed unless its row's
+"New Done" column is satisfied. Record `smoke-passed: yes` in the SESSION
+entry when applicable.
+
+## Pattern Copy Verification
+
+When you build a new controller / service / repository by copying the
+pattern from an existing module, the **parameter list** is part of the
+contract you must verify — not just the method body. FAIL-002 happened
+because `MeetingsController` copied `AuthController`'s method-level
+`@UsePipes(...)` pattern but added a `@CurrentUser('id') ownerId` parameter,
+and method-level pipes apply to **every** parameter.
+
+Mandatory procedure before declaring the copy done:
+
+1. List the source file's method signatures, **one parameter per line**,
+   including each parameter's full decorator chain
+2. List the target file's method signatures the same way
+3. Diff the two lists explicitly — name what was added or removed
+4. For every added or removed parameter decorator, ask: "How does this
+   interact with method-level and class-level decorators on this method?"
+5. If a class-level or method-level `@UseGuards` / `@UsePipes` /
+   `@UseInterceptors` is present, trace the execution order with the new
+   parameter set
+6. Run `pnpm smoke` against the target route before declaring done
+
+Safer default for new controllers: **parameter-level** pipes
+(`@Body(new ZodValidationPipe(Schema)) body: Request`). Method-level
+`@UsePipes` should be reserved for methods whose only validated parameter
+is `@Body()` and whose other parameters are exempt (`@Res`/`@Req`).
+
+References: `FAILURE_LOG.md` FAIL-002, `docs/guide/AI_AGENT_FAILURE_CASEBOOK.md`
+Lesson 2.
+
 ## Plan Mode Rules
 
 ### Auto-Execution Allowed (No Plan Mode Needed)

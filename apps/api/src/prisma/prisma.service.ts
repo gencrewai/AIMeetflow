@@ -31,6 +31,18 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         'DATABASE_URL is not set. Check apps/api/.env exists and that main.ts env sanitization ran before NestFactory.'
       )
     }
+    // Defense in depth: main.ts sanitize loop should have stripped surrounding
+    // quotes before we ever got here. If it didn't, fail with a directive error
+    // message that points the next debugger straight at the root cause instead
+    // of letting PrismaClient throw an opaque "URL must start with postgresql://".
+    // See FAILURE_LOG.md FAIL-001, AI_AGENT_FAILURE_CASEBOOK.md Lesson 3.
+    if (databaseUrl.startsWith('"') || databaseUrl.startsWith("'")) {
+      throw new Error(
+        'DATABASE_URL has surrounding quotes — pnpm quoted-value bug detected. ' +
+          'apps/api/src/main.ts env sanitize loop should have stripped this. ' +
+          'See FAILURE_LOG.md FAIL-001 and docs/guide/AI_AGENT_FAILURE_CASEBOOK.md Lesson 3.'
+      )
+    }
     super({
       datasources: { db: { url: databaseUrl } },
       // FIXME(S3): wire log events to pino / structured logger
