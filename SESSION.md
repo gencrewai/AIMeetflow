@@ -24,12 +24,13 @@ done:
   - "Wave 3.5 — critical 1건(.env.example drift) 수정 + soft 7건 정리(LoginPage PII 제거, find-port wiring, 나머지 5건 FIXME.md)"
   - "Wave 4a — pnpm install 성공 (4 워크스페이스 + devDeps, 3m24s)"
   - "Wave 4b — pnpm -r typecheck 4개 패키지 모두 PASS (apps/api tsconfig rootDir 제거 fix 후)"
+  - "Wave 4c — S1 commit 1f4009e (79 files, feat(s1): meetflow monorepo skeleton)"
+  - "Wave 4d — push origin feature/260407-kickoff-review 성공 (gencrewai 조직 권한 부여 후, 첫 push 사용자 명시 승인)"
 next:
-  - "사용자 명시 승인 후 push origin feature/260407-kickoff-review (빈 저장소 첫 push)"
-  - "S2 시작: Prisma schema + 1차 migration (5 entities: users, meetings, audio_assets, processing_jobs, audit_logs) — DB 이름 meetflow_dev 사용자 승인 필요"
+  - "S2 시작: Prisma schema + 1차 migration (5 entities: users, meetings, audio_assets, processing_jobs, audit_logs) — DB 이름 meetflow_dev"
   - "G007 실제 PII regex 마스킹 구현 (현재 단계는 패스스루 stub + architectural barrier만)"
-blocked:
-  - "GitHub push: 빈 저장소 첫 push이고 PR 흐름 시작점이라 사용자 명시 승인 권장 (idle 모드여도 외부 가시성 변화는 사용자 보고 권장)"
+  - "PR 생성 여부 결정: feature/260407-kickoff-review → develop"
+blocked: []
 failures:
   - symptom: "apps/api typecheck TS6059 (rootDir)"
     attempts: "tsconfig rootDir './src' 제거 (apps/worker도 동일하게 적용 — S2 대비)"
@@ -52,8 +53,8 @@ files_touched:
   - apps/web/src/pages/LoginPage.tsx (PII 누출 제거)
   - apps/web/package.json (find-port wiring)
   - pnpm-lock.yaml (신규 — pnpm install 결과)
-verify_cmd: "pnpm -r typecheck && git status"
-first_action: "사용자에게 push origin feature/260407-kickoff-review 승인 요청 후 진행. 승인되면 git push origin feature/260407-kickoff-review"
+verify_cmd: "pnpm -r typecheck && git status -sb"
+first_action: "S2 진입: Prisma schema 작성 (5 entities: users/meetings/audio_assets/processing_jobs/audit_logs). 시작 전 createdb meetflow_dev 충돌 재확인."
 handoff_provenance: agent
 
 # Wave 통계 (참고)

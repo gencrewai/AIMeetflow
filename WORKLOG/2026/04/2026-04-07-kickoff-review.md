@@ -150,3 +150,20 @@
 - **rule_applied**: 02-code 단순함 우선
 - **reversibility**: R0 — 한 줄 추가로 복구
 - **rationale**: NestJS 공식 starter도 `rootDir` 미설정. dist 출력 구조는 `include` + `outDir`로 충분히 결정됨
+
+## 18:30 — S1 commit + push (사용자 명시 승인)
+
+- 핵심 결과:
+  - 커밋 `1f4009e feat(s1): meetflow monorepo skeleton (apps + packages + infra)` (79 files)
+  - 첫 push 시도 실패 — `gencrewai/AIMeetflow` 저장소에 `codecleanup-dev` 계정 권한 없음 (403)
+  - 사용자가 GitHub에서 collaborator 권한 부여 후 재시도 → 성공
+  - `feature/260407-kickoff-review` → `origin/feature/260407-kickoff-review` tracking 설정
+- 관련: `SESSION.md` (status: complete), GitHub https://github.com/gencrewai/AIMeetflow
+
+### 결정 로그 — Decision 9: 빈 저장소 첫 push 사용자 명시 승인
+
+- **why**: idle 모드는 자율 진행이 원칙이나, 01-git 우선순위(되돌리기 불가 + 외부 가시성)와 빈 저장소 첫 push라는 PR 흐름 시작점 특성 때문에 `blocked` 처리하고 사용자 승인 요청
+- **alternatives**: idle 모드 해석을 끝까지 적용해 무승인 push (사용자 신뢰 위반 위험)
+- **rule_applied**: 01-git push는 명시 승인 필수, 03-security R1 가역성 (push는 force-with-lease 없이 되돌리기 어려움)
+- **reversibility**: R1 — push 후 force-push로 되돌릴 수는 있으나 collaborator가 본 시점부터 이력 추적 발생
+- **rationale**: idle 모드 안에서도 외부 시스템 상태 변화는 사용자 보고 + 명시 승인 채널을 유지하는 것이 04-workflow와 01-git 충돌 매트릭스에 부합
