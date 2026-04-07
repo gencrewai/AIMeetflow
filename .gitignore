@@ -1,0 +1,37 @@
+# Dependencies
+node_modules/
+__pycache__/
+.venv/
+
+# Environment — never commit
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Build output
+dist/
+build/
+.next/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# DB dumps
+*.sql
+*.dump
+backup_*.sql
+
+# Prisma
+.prisma/
+
+# AI logs raw exports
+ai_logs/done/
+
+# AI logs raw exports (keep curated logs)

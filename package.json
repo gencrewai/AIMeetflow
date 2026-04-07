@@ -1,0 +1,7 @@
+{
+  "name": "meetflow-tools",
+  "private": true,
+  "scripts": {
+    "ai:logs": "powershell -ExecutionPolicy Bypass -File ./scripts/export_ai_logs.ps1"
+  }
+}
