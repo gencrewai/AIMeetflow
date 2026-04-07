@@ -1,13 +1,19 @@
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
 import type { z } from 'zod';
 import { LoginRequestSchema } from '@meetflow/shared-types';
+import { useAuth } from '../contexts/AuthContext';
 
-// FIXME(S2): extract shared <Form /> wrapper when 2nd form is added
+// FIXME(S3): extract shared <Form /> wrapper when 2nd form pattern stabilizes
 
 type LoginFormValues = z.infer<typeof LoginRequestSchema>;
 
 function LoginPage(): JSX.Element {
+  const navigate = useNavigate();
+  const { login } = useAuth();
+
   const {
     register,
     handleSubmit,
@@ -20,11 +26,19 @@ function LoginPage(): JSX.Element {
     },
   });
 
-  const onSubmit = (_values: LoginFormValues): void => {
-    // FIXME(S2): wire to POST /auth/login via api client.
-    // Do NOT log raw email/password here — PII leaks via dev tools / Sentry
-    // breadcrumbs. The api side already masks emails (see auth.service.ts).
-    console.error('login submit not yet wired');
+  const mutation = useMutation({
+    mutationFn: async (values: LoginFormValues) => {
+      await login(values.email, values.password);
+    },
+    onSuccess: () => {
+      navigate('/meetings', { replace: true });
+    },
+  });
+
+  const onSubmit = (values: LoginFormValues): void => {
+    // Do NOT log raw email/password — PII via dev tools / Sentry breadcrumbs.
+    // The api side already masks emails (see auth.service.ts).
+    mutation.mutate(values);
   };
 
   return (
@@ -70,14 +84,23 @@ function LoginPage(): JSX.Element {
               <p className="mt-1 text-sm text-red-600">{errors.password.message}</p>
             )}
           </div>
+          {mutation.isError && (
+            <p className="text-sm text-red-600">Invalid email or password.</p>
+          )}
           <button
             type="submit"
-            disabled={isSubmitting}
+            disabled={isSubmitting || mutation.isPending}
             className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-400"
           >
-            {isSubmitting ? 'Signing in...' : 'Sign in'}
+            {mutation.isPending ? 'Signing in...' : 'Sign in'}
           </button>
         </form>
+        <p className="mt-6 text-center text-sm text-slate-600">
+          No account?{' '}
+          <Link to="/signup" className="font-medium text-slate-900 hover:underline">
+            Create one
+          </Link>
+        </p>
       </div>
     </div>
   );

@@ -9,9 +9,11 @@ import { MeetingsRepository } from './meetings.repository'
 /**
  * Meetings service — domain orchestration for meeting CRUD.
  *
- * S1: stubbed list/create/findOne so the controller layer is exercisable.
- * S2 will:
- *   - enforce ownership checks against the authenticated principal
+ * All reads/writes are scoped to the authenticated owner. NotFoundException is
+ * returned for both "doesn't exist" and "exists but not yours" so we don't leak
+ * existence of other users' meetings.
+ *
+ * S3+ will:
  *   - emit BullMQ jobs when a recording transitions to "processing"
  *   - validate scheduling conflicts
  */
@@ -19,33 +21,36 @@ import { MeetingsRepository } from './meetings.repository'
 export class MeetingsService {
   constructor(private readonly repo: MeetingsRepository) {}
 
-  async list(_ownerId: string, _query: ListMeetingsQuery): Promise<MeetingResponse[]> {
-    // FIXME(S2): apply pagination, status filter, q search
-    return this.repo.list(_ownerId)
+  async create(ownerId: string, input: CreateMeetingRequest): Promise<MeetingResponse> {
+    return this.repo.create({
+      ownerId,
+      title: input.title,
+      language: input.language,
+      scheduledAt: input.scheduled_at ?? null
+    })
   }
 
-  async findOne(id: string, _ownerId: string): Promise<MeetingResponse> {
-    const meeting = await this.repo.findById(id)
+  async list(ownerId: string, query: ListMeetingsQuery): Promise<MeetingResponse[]> {
+    return this.repo.listByOwner(ownerId, {
+      page: query.page,
+      limit: query.limit,
+      status: query.status,
+      q: query.q
+    })
+  }
+
+  async findOne(id: string, ownerId: string): Promise<MeetingResponse> {
+    const meeting = await this.repo.findByIdAndOwner(id, ownerId)
     if (!meeting) {
-      // FIXME(S2): also check ownership before throwing — leak resistance
       throw new NotFoundException(`meeting not found: ${id}`)
     }
     return meeting
   }
 
-  async create(ownerId: string, input: CreateMeetingRequest): Promise<MeetingResponse> {
-    const now = new Date().toISOString()
-    // FIXME(S2): persist via repo, return the persisted row.
-    // Returning a stub here so the wave-2 skeleton compiles end-to-end.
-    return {
-      id: '00000000-0000-0000-0000-000000000000',
-      title: input.title,
-      status: 'draft',
-      language: input.language,
-      owner_id: ownerId,
-      created_at: now,
-      updated_at: now,
-      scheduled_at: input.scheduled_at ?? null
+  async softDelete(id: string, ownerId: string): Promise<void> {
+    const ok = await this.repo.softDelete(id, ownerId)
+    if (!ok) {
+      throw new NotFoundException(`meeting not found: ${id}`)
     }
   }
 }

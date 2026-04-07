@@ -1,10 +1,15 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
+  UseGuards,
   UsePipes
 } from '@nestjs/common'
 import {
@@ -16,37 +21,46 @@ import {
 } from '@meetflow/shared-types'
 import { MeetingsService } from './meetings.service'
 import { ZodValidationPipe } from '../auth/dto/zod-validation.pipe'
-
-// FIXME(S2): import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
-// FIXME(S2): import { CurrentUser } from '../auth/decorators/current-user.decorator'
-
-const STUB_OWNER_ID = '00000000-0000-0000-0000-000000000000'
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
+import { CurrentUser } from '../auth/decorators/current-user.decorator'
 
 @Controller('meetings')
+@UseGuards(JwtAuthGuard)
 export class MeetingsController {
   constructor(private readonly meetings: MeetingsService) {}
 
-  // FIXME(S2): add @UseGuards(JwtAuthGuard) + ownership check
   @Post()
+  @HttpCode(HttpStatus.CREATED)
   @UsePipes(new ZodValidationPipe(CreateMeetingRequestSchema))
-  async create(@Body() body: CreateMeetingRequest): Promise<MeetingResponse> {
-    // FIXME(S2): replace STUB_OWNER_ID with @CurrentUser('id')
-    return this.meetings.create(STUB_OWNER_ID, body)
+  async create(
+    @CurrentUser('id') ownerId: string,
+    @Body() body: CreateMeetingRequest
+  ): Promise<MeetingResponse> {
+    return this.meetings.create(ownerId, body)
   }
 
-  // FIXME(S2): add @UseGuards(JwtAuthGuard) + scope query to current user
   @Get()
   async list(
+    @CurrentUser('id') ownerId: string,
     @Query(new ZodValidationPipe(ListMeetingsQuerySchema)) query: ListMeetingsQuery
   ): Promise<MeetingResponse[]> {
-    // FIXME(S2): replace STUB_OWNER_ID with @CurrentUser('id')
-    return this.meetings.list(STUB_OWNER_ID, query)
+    return this.meetings.list(ownerId, query)
   }
 
-  // FIXME(S2): add @UseGuards(JwtAuthGuard) + ownership check on the meeting id
   @Get(':id')
-  async findOne(@Param('id') id: string): Promise<MeetingResponse> {
-    // FIXME(S2): replace STUB_OWNER_ID with @CurrentUser('id')
-    return this.meetings.findOne(id, STUB_OWNER_ID)
+  async findOne(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Promise<MeetingResponse> {
+    return this.meetings.findOne(id, ownerId)
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async remove(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Promise<void> {
+    await this.meetings.softDelete(id, ownerId)
   }
 }

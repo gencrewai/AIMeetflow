@@ -30,6 +30,8 @@ Thumbs.db
 *.sql
 *.dump
 backup_*.sql
+# Prisma migration files MUST be committed — they are the schema source of truth
+!**/prisma/migrations/**/*.sql
 
 # Prisma
 .prisma/

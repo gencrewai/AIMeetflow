@@ -4,6 +4,7 @@
 
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
+import { PrismaModule } from './prisma/prisma.module'
 import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module'
 import { HealthModule } from './modules/health/health.module'
 import { AuthModule } from './modules/auth/auth.module'
@@ -15,9 +16,11 @@ import { AudioModule } from './modules/audio/audio.module'
     ConfigModule.forRoot({
       isGlobal: true,
       // Read from process.env populated by docker-compose / .env at repo root.
-      // FIXME(S2): add validation schema (zod or joi) for required env vars
+      // FIXME(S3): add validation schema (zod or joi) for required env vars
       cache: true
     }),
+    // Global Prisma client — repositories inject PrismaService without re-importing
+    PrismaModule,
     // Global LLM input barrier — must be imported before any module that calls an LLM SDK
     PiiSanitizerModule,
     HealthModule,

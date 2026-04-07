@@ -53,7 +53,6 @@ export class AuthController {
 
   constructor(private readonly auth: AuthService) {}
 
-  // FIXME(S2): wire to AuthService + Prisma User repo (currently stubbed)
   @Post('signup')
   @HttpCode(HttpStatus.CREATED)
   @UsePipes(new ZodValidationPipe(SignupRequestSchema))
@@ -62,7 +61,6 @@ export class AuthController {
     return { user }
   }
 
-  // FIXME(S2): wire to AuthService + Prisma User repo (currently stubbed)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @UsePipes(new ZodValidationPipe(LoginRequestSchema))
@@ -75,7 +73,6 @@ export class AuthController {
     return { tokens: result.tokens, user: result.user }
   }
 
-  // FIXME(S2): wire to AuthService + Prisma User repo (currently stubbed)
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(
@@ -84,13 +81,12 @@ export class AuthController {
   ): Promise<RefreshResponseBody> {
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {}
     const refreshToken = cookies[REFRESH_COOKIE_NAME] ?? ''
-    const tokens = await this.auth.refresh(refreshToken)
-    // Cookie rotation will be implemented in S2
-    this.setRefreshCookie(res, refreshToken || 'stub-refresh-token')
-    return { tokens }
+    const result = await this.auth.refresh(refreshToken)
+    // Rotate the cookie with the freshly issued refresh token (not the old one).
+    this.setRefreshCookie(res, result.refreshToken)
+    return { tokens: result.tokens }
   }
 
-  // FIXME(S2): wire to AuthService + Prisma User repo (currently stubbed)
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   async logout(

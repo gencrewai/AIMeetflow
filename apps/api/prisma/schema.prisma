@@ -1,0 +1,73 @@
+// meetflow — Prisma schema
+// -------------------------------------------------------------
+// S2 scope: users + meetings only. audio_assets, processing_jobs,
+// audit_logs are INTENT.md-planned but deferred to S3+.
+//
+// Rules:
+//   - Every FK column MUST have an @@index (02-code Hard Bans)
+//   - Soft-delete via deletedAt on Meeting (INTENT.md Meetings domain)
+//   - Enum values mirror @meetflow/shared-types exactly
+//   - datasource url reads from env("DATABASE_URL") at root .env
+// -------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  user
+  admin
+}
+
+enum MeetingStatus {
+  draft
+  recording
+  uploaded
+  processing
+  ready
+  failed
+}
+
+enum MeetingLanguage {
+  ko
+  en
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         UserRole @default(user)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // No soft-delete on User in S2 — GDPR erasure is FIXME(G005)
+  meetings Meeting[]
+
+  @@map("users")
+}
+
+model Meeting {
+  id          String          @id @default(uuid()) @db.Uuid
+  title       String          @db.VarChar(200)
+  status      MeetingStatus   @default(draft)
+  language    MeetingLanguage @default(ko)
+  ownerId     String          @map("owner_id") @db.Uuid
+  scheduledAt DateTime?       @map("scheduled_at")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  updatedAt   DateTime        @updatedAt @map("updated_at")
+  deletedAt   DateTime?       @map("deleted_at")
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId])
+  @@index([deletedAt])
+  @@index([ownerId, deletedAt])
+  @@map("meetings")
+}
