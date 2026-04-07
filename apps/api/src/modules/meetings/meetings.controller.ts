@@ -9,8 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
-  UseGuards,
-  UsePipes
+  UseGuards
 } from '@nestjs/common'
 import {
   CreateMeetingRequestSchema,
@@ -29,12 +28,17 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator'
 export class MeetingsController {
   constructor(private readonly meetings: MeetingsService) {}
 
+  // NOTE: ZodValidationPipe is attached at the @Body() parameter level — NOT
+  // via @UsePipes() at the method level. @UsePipes is method-scoped and runs
+  // the pipe against EVERY parameter, including @CurrentUser('id') which
+  // resolves to a plain string user-id. Zod then fails at the root with
+  // "Expected object, received string" before @Body() ever gets parsed.
+  // (Empirically observed POST /meetings 400 — 2026-04-07.)
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  @UsePipes(new ZodValidationPipe(CreateMeetingRequestSchema))
   async create(
     @CurrentUser('id') ownerId: string,
-    @Body() body: CreateMeetingRequest
+    @Body(new ZodValidationPipe(CreateMeetingRequestSchema)) body: CreateMeetingRequest
   ): Promise<MeetingResponse> {
     return this.meetings.create(ownerId, body)
   }

@@ -1,4 +1,32 @@
 import 'reflect-metadata'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sanitize process.env BEFORE NestFactory / ConfigModule / PrismaClient run.
+//
+// Background: pnpm (verified empirically — 2026-04-07) injects raw .env line
+// values into the spawned child process's environment WITHOUT stripping
+// surrounding quotes. So an .env line `DATABASE_URL="postgresql://..."`
+// becomes process.env.DATABASE_URL = `"postgresql://..."` (literal quotes
+// included). PrismaClient then rejects it because it doesn't start with
+// `postgresql://`.
+//
+// dotenv (used by @nestjs/config) WOULD strip those quotes — but its default
+// `override: false` prevents it from fixing values that are already set.
+//
+// Fix: walk every key in process.env once, at the absolute earliest point in
+// the bootstrap sequence, and strip matching surrounding double or single
+// quotes. Idempotent (no quotes → no change).
+// ─────────────────────────────────────────────────────────────────────────────
+for (const key of Object.keys(process.env)) {
+  const v = process.env[key]
+  if (typeof v !== 'string' || v.length < 2) continue
+  const first = v.charAt(0)
+  const last = v.charAt(v.length - 1)
+  if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
+    process.env[key] = v.slice(1, -1)
+  }
+}
+
 import { NestFactory } from '@nestjs/core'
 import { Logger, ValidationPipe } from '@nestjs/common'
 import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express'
@@ -19,15 +47,17 @@ async function bootstrap(): Promise<void> {
     }
   )
 
+  // Explicit body parser size limit (NestJS auto-registers express.json by
+  // default, but without an explicit limit). 1mb matches the request body
+  // ceiling we want for S2 — audio uploads use a separate multipart route.
+  app.use(express.json({ limit: '1mb' }))
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }))
+
   // Security: helmet sets sane HTTP headers (CSP, HSTS, X-Frame-Options, etc.)
   app.use(helmet())
 
   // Refresh-token cookie parser (httpOnly Secure SameSite=Lax)
   app.use(cookieParser())
-
-  // Body size limit per 03-security: prevent oversized payloads
-  app.use(express.json({ limit: '1mb' }))
-  app.use(express.urlencoded({ extended: true, limit: '1mb' }))
 
   // Global validation pipe for class-validator DTOs.
   // Zod-validated routes use the per-route ZodValidationPipe instead.

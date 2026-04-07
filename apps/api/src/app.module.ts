@@ -15,8 +15,17 @@ import { AudioModule } from './modules/audio/audio.module'
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      // Read from process.env populated by docker-compose / .env at repo root.
+      // .env is loaded explicitly in main.ts BEFORE NestFactory runs, so
+      // ConfigModule reads from process.env only. We disable file loading
+      // here to make the precedence unambiguous.
+      //
+      // Why: pnpm injects raw .env line values (including surrounding quotes)
+      // into process.env before our process even starts. ConfigModule's
+      // default dotenv behavior is `override: false`, so it refuses to fix
+      // the quoted value. main.ts now sanitizes process.env directly.
+      //
       // FIXME(S3): add validation schema (zod or joi) for required env vars
+      ignoreEnvFile: true,
       cache: true
     }),
     // Global Prisma client — repositories inject PrismaService without re-importing
