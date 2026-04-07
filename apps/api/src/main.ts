@@ -110,10 +110,15 @@ async function bootstrap(): Promise<void> {
     })
   )
 
-  // CORS — allow web app with credentials so refresh cookie can flow
-  const corsOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:3030'
+  // CORS — allow web app with credentials so refresh cookie can flow.
+  // CORS_ORIGIN may be a comma-separated list (e.g.
+  // "http://localhost:3030,http://192.168.50.94:3030") to support both
+  // loopback and LAN-IP access during dev. With `credentials: true`, the
+  // browser requires an exact origin match — wildcard is not allowed.
+  const corsOriginRaw = process.env.CORS_ORIGIN ?? 'http://localhost:3030'
+  const corsOrigins = corsOriginRaw.split(',').map((s) => s.trim()).filter(Boolean)
   app.enableCors({
-    origin: corsOrigin,
+    origin: corsOrigins.length === 1 ? corsOrigins[0] : corsOrigins,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
@@ -122,7 +127,7 @@ async function bootstrap(): Promise<void> {
   const port = Number(process.env.PORT ?? 4030)
   await app.listen(port)
   logger.log(`meetflow api listening on http://localhost:${port}`)
-  logger.log(`CORS origin: ${corsOrigin}`)
+  logger.log(`CORS origins: ${corsOrigins.join(', ')}`)
 }
 
 bootstrap().catch((err: unknown) => {
