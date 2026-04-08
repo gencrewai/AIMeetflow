@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type {
   CreateMeetingRequest,
   MeetingLanguage,
@@ -143,12 +143,12 @@ function MeetingsPage(): JSX.Element {
                 key={meeting.id}
                 className="flex items-center justify-between rounded-md border border-slate-200 bg-white p-4 text-slate-900"
               >
-                <div>
-                  <p className="font-medium">{meeting.title}</p>
+                <Link to={`/meetings/${meeting.id}`} className="flex-1">
+                  <p className="font-medium hover:text-slate-700">{meeting.title}</p>
                   <p className="text-xs text-slate-500">
                     {meeting.language.toUpperCase()} · {meeting.status}
                   </p>
-                </div>
+                </Link>
                 <button
                   type="button"
                   onClick={() => deleteMutation.mutate(meeting.id)}

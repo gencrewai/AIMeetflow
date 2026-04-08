@@ -59,7 +59,7 @@ export class AudioService {
       UPLOAD_URL_TTL_SECONDS
     )
 
-    await this.assets.create({
+    const asset = await this.assets.create({
       meetingId: input.meeting_id,
       storageKey,
       contentType: input.content_type,
@@ -67,10 +67,11 @@ export class AudioService {
     })
 
     this.logger.log(
-      `createUploadUrl meeting=${input.meeting_id} owner=${ownerId} size=${input.size_bytes}`
+      `createUploadUrl meeting=${input.meeting_id} owner=${ownerId} size=${input.size_bytes} audioId=${asset.id}`
     )
 
     return {
+      audio_asset_id: asset.id,
       upload_url: uploadUrl,
       storage_key: storageKey,
       expires_at: new Date(Date.now() + UPLOAD_URL_TTL_SECONDS * 1000).toISOString()

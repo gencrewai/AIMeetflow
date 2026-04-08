@@ -3,8 +3,10 @@ import type {
   ListMeetingsQuery,
   LoginRequest,
   MeetingResponse,
+  RequestUploadUrl,
   SignupRequest,
   TokenResponse,
+  UploadUrlResponse,
   UserResponse,
 } from '@meetflow/shared-types';
 
@@ -18,6 +20,14 @@ let onUnauthorized: (() => void) | null = null;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export function getApiBase(): string {
+  return API_BASE;
 }
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -183,4 +193,29 @@ export const api = {
     remove: (id: string) =>
       request<void>(`meetings/${id}`, { method: 'DELETE' }),
   },
+  audio: {
+    requestUploadUrl: (body: RequestUploadUrl) =>
+      request<UploadUrlResponse>('audio/upload-url', { method: 'POST', body }),
+    startTranscribe: (audioId: string) =>
+      request<{ jobId: string }>(`audio/${audioId}/transcribe`, { method: 'POST' }),
+  },
 };
+
+/**
+ * Direct PUT to a presigned storage URL. Uses bare fetch — no Authorization
+ * header (the presigned URL is pre-authenticated) and no credentials.
+ */
+export async function uploadToStorage(
+  uploadUrl: string,
+  file: Blob,
+  contentType: string,
+): Promise<void> {
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`storage upload failed: ${response.status}`);
+  }
+}

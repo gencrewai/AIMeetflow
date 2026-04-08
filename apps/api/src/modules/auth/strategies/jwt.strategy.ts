@@ -33,7 +33,12 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       throw new Error('JWT_SECRET is not set — refusing to start JWT strategy')
     }
     const options: StrategyOptions = {
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      // Accept Bearer header OR ?access_token= query (the latter is only used
+      // by the SSE endpoint since native EventSource cannot attach headers).
+      jwtFromRequest: ExtractJwt.fromExtractors([
+        ExtractJwt.fromAuthHeaderAsBearerToken(),
+        ExtractJwt.fromUrlQueryParameter('access_token')
+      ]),
       ignoreExpiration: false,
       secretOrKey: secret
     }

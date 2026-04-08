@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import MeetingsPage from './pages/MeetingsPage';
+import MeetingDetailPage from './pages/MeetingDetailPage';
 import RequireAuth from './components/RequireAuth';
 
 // FIXME(S3): convert to lazy() when bundle grows
@@ -15,6 +16,14 @@ function App(): JSX.Element {
         element={
           <RequireAuth>
             <MeetingsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/meetings/:id"
+        element={
+          <RequireAuth>
+            <MeetingDetailPage />
           </RequireAuth>
         }
       />
