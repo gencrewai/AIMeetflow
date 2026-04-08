@@ -83,8 +83,13 @@ async function bootstrap(): Promise<void> {
     AppModule,
     new ExpressAdapter(server),
     {
-      // FIXME(S2): switch to a structured logger (pino) and integrate with audit trail
-      logger: ['log', 'warn', 'error', 'debug', 'verbose']
+      // Log levels gated by NODE_ENV (S2 / FIXME 🟠).
+      // Production stays quiet (error/warn/log); dev/test gets debug+verbose.
+      // FIXME(S3): migrate to a structured logger (pino) + audit trail
+      logger:
+        process.env.NODE_ENV === 'production'
+          ? ['error', 'warn', 'log']
+          : ['log', 'warn', 'error', 'debug', 'verbose']
     }
   )
 

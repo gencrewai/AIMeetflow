@@ -4,6 +4,8 @@
 
 import { Module } from '@nestjs/common'
 import { ConfigModule } from '@nestjs/config'
+import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler'
+import { APP_GUARD } from '@nestjs/core'
 import { PrismaModule } from './prisma/prisma.module'
 import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module'
 import { HealthModule } from './modules/health/health.module'
@@ -30,12 +32,25 @@ import { AudioModule } from './modules/audio/audio.module'
     }),
     // Global Prisma client — repositories inject PrismaService without re-importing
     PrismaModule,
+    // Global rate limiter (S2 / FIXME 🟠) — env-driven TTL & limit.
+    // Defaults match .env.example: 60s window, 100 req/window.
+    ThrottlerModule.forRoot([
+      {
+        ttl: Number(process.env.RATE_LIMIT_TTL_SECONDS ?? 60) * 1000,
+        limit: Number(process.env.RATE_LIMIT_MAX ?? 100)
+      }
+    ]),
     // Global LLM input barrier — must be imported before any module that calls an LLM SDK
     PiiSanitizerModule,
     HealthModule,
     AuthModule,
     MeetingsModule,
     AudioModule
+  ],
+  providers: [
+    // Enforce ThrottlerGuard globally so every route is rate-limited by default.
+    // Routes can opt out with @SkipThrottle() if needed (e.g. SSE streams).
+    { provide: APP_GUARD, useClass: ThrottlerGuard }
   ]
 })
 export class AppModule {}

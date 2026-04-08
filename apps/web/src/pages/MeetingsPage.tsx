@@ -8,6 +8,7 @@ import type {
 } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import { STRINGS } from '../constants/strings';
 
 const MEETINGS_QUERY_KEY = ['meetings'] as const;
 
@@ -56,7 +57,7 @@ function MeetingsPage(): JSX.Element {
     <div className="min-h-screen bg-slate-50 px-4 py-8">
       <div className="mx-auto max-w-4xl">
         <header className="mb-6 flex items-center justify-between">
-          <h1 className="text-2xl font-semibold text-slate-900">Meetings</h1>
+          <h1 className="text-2xl font-semibold text-slate-900">{STRINGS.meetings.title}</h1>
           <button
             type="button"
             onClick={() => {
@@ -64,7 +65,7 @@ function MeetingsPage(): JSX.Element {
             }}
             className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
           >
-            Sign out
+            {STRINGS.auth.signOut}
           </button>
         </header>
 
@@ -78,14 +79,14 @@ function MeetingsPage(): JSX.Element {
                 htmlFor="title"
                 className="block text-sm font-medium text-slate-700 mb-1"
               >
-                New meeting title
+                {STRINGS.meetings.newTitleLabel}
               </label>
               <input
                 id="title"
                 type="text"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder="Weekly sync"
+                placeholder={STRINGS.meetings.newTitlePlaceholder}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
               />
             </div>
@@ -94,7 +95,7 @@ function MeetingsPage(): JSX.Element {
                 htmlFor="language"
                 className="block text-sm font-medium text-slate-700 mb-1"
               >
-                Language
+                {STRINGS.meetings.languageLabel}
               </label>
               <select
                 id="language"
@@ -102,8 +103,8 @@ function MeetingsPage(): JSX.Element {
                 onChange={(event) => setLanguage(event.target.value as MeetingLanguage)}
                 className="rounded-md border border-slate-300 px-3 py-2 text-slate-900 focus:border-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-500"
               >
-                <option value="ko">Korean</option>
-                <option value="en">English</option>
+                <option value="ko">{STRINGS.meetings.languageKo}</option>
+                <option value="en">{STRINGS.meetings.languageEn}</option>
               </select>
             </div>
             <button
@@ -111,28 +112,26 @@ function MeetingsPage(): JSX.Element {
               disabled={createMutation.isPending || !title.trim()}
               className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-400"
             >
-              {createMutation.isPending ? 'Creating...' : 'Create'}
+              {createMutation.isPending ? STRINGS.meetings.creating : STRINGS.meetings.create}
             </button>
           </div>
           {createMutation.isError && (
-            <p className="mt-2 text-sm text-red-600">Failed to create meeting.</p>
+            <p className="mt-2 text-sm text-red-600">{STRINGS.meetings.createFailed}</p>
           )}
         </form>
 
         {meetingsQuery.isLoading && (
-          <p className="text-sm text-slate-600">Loading meetings...</p>
+          <p className="text-sm text-slate-600">{STRINGS.meetings.loading}</p>
         )}
 
         {meetingsQuery.isError && (
-          <p className="text-sm text-red-600">Failed to load meetings.</p>
+          <p className="text-sm text-red-600">{STRINGS.meetings.loadFailed}</p>
         )}
 
         {!meetingsQuery.isLoading && !meetingsQuery.isError && meetings.length === 0 && (
           <div className="rounded-lg border border-dashed border-slate-300 bg-white p-12 text-center">
-            <p className="text-base text-slate-700">No meetings yet</p>
-            <p className="mt-2 text-sm text-slate-500">
-              Create one above to get started.
-            </p>
+            <p className="text-base text-slate-700">{STRINGS.meetings.emptyHeadline}</p>
+            <p className="mt-2 text-sm text-slate-500">{STRINGS.meetings.emptyHint}</p>
           </div>
         )}
 
@@ -155,7 +154,7 @@ function MeetingsPage(): JSX.Element {
                   disabled={deleteMutation.isPending}
                   className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-100 disabled:opacity-50"
                 >
-                  Delete
+                  {STRINGS.meetings.delete}
                 </button>
               </li>
             ))}

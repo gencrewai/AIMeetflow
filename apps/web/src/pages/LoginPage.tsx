@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { z } from 'zod';
 import { LoginRequestSchema } from '@meetflow/shared-types';
 import { useAuth } from '../contexts/AuthContext';
+import { STRINGS } from '../constants/strings';
 
 // FIXME(S3): extract shared <Form /> wrapper when 2nd form pattern stabilizes
 
@@ -45,7 +46,7 @@ function LoginPage(): JSX.Element {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
         <h1 className="text-2xl font-semibold text-slate-900 mb-6 text-center">
-          Sign in to meetflow
+          {STRINGS.auth.signInTitle}
         </h1>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
@@ -53,7 +54,7 @@ function LoginPage(): JSX.Element {
               htmlFor="email"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Email
+              {STRINGS.auth.emailLabel}
             </label>
             <input
               id="email"
@@ -71,7 +72,7 @@ function LoginPage(): JSX.Element {
               htmlFor="password"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Password
+              {STRINGS.auth.passwordLabel}
             </label>
             <input
               id="password"
@@ -85,20 +86,20 @@ function LoginPage(): JSX.Element {
             )}
           </div>
           {mutation.isError && (
-            <p className="text-sm text-red-600">Invalid email or password.</p>
+            <p className="text-sm text-red-600">{STRINGS.auth.invalidCredentials}</p>
           )}
           <button
             type="submit"
             disabled={isSubmitting || mutation.isPending}
             className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-400"
           >
-            {mutation.isPending ? 'Signing in...' : 'Sign in'}
+            {mutation.isPending ? STRINGS.auth.submitting : STRINGS.auth.submit}
           </button>
         </form>
         <p className="mt-6 text-center text-sm text-slate-600">
-          No account?{' '}
+          {STRINGS.auth.noAccount}{' '}
           <Link to="/signup" className="font-medium text-slate-900 hover:underline">
-            Create one
+            {STRINGS.auth.createOne}
           </Link>
         </p>
       </div>
