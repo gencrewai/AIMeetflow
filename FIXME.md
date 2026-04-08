@@ -11,25 +11,34 @@
 
 ## S1 Wave 3 reviewer findings (deferred to S2)
 
-### 🟠 [MED] api — no rate limiting middleware
+### ✅ [DONE] api — rate limiting (PR #4)
+~~no rate limiting middleware~~ — closed 2026-04-08 via @nestjs/throttler global guard.
+
+### 🟠 [MED] api — no rate limiting middleware (HISTORICAL)
 - Source: `apps/api/src/main.ts`
 - `@nestjs/throttler` is not in dependencies and there is no app-level guard.
 - STRIDE DoS column flagged this as the only soft-warn for S1 review.
 - **S2 action**: add `@nestjs/throttler`, configure global guard with `RATE_LIMIT_TTL_SECONDS` / `RATE_LIMIT_MAX` env vars.
 
-### 🟠 [MED] api — log levels not gated by NODE_ENV
+### ✅ [DONE] api — log levels gated by NODE_ENV (PR #4)
+
+### 🟠 [MED] api — log levels not gated by NODE_ENV (HISTORICAL)
 - Source: `apps/api/src/main.ts:18`
 - `logger: ['log', 'warn', 'error', 'debug', 'verbose']` enables verbose+debug unconditionally.
 - An existing comment already calls out the eventual pino migration; gating by `NODE_ENV` is the simpler intermediate fix.
 - **S2 action**: switch to `process.env.NODE_ENV === 'production' ? ['error','warn','log'] : [...]`, or migrate to pino during the observability slice.
 
-### 🟡 [LOW] web — hardcoded UI text in pages
+### ✅ [DONE] web — UI strings extracted to constants/strings.ts (PR #4)
+
+### 🟡 [LOW] web — hardcoded UI text in pages (HISTORICAL)
 - Source: `apps/web/src/pages/LoginPage.tsx`, `apps/web/src/pages/MeetingsPage.tsx`
 - Strings like "Sign in to meetflow", "No meetings yet" are inline.
 - CLAUDE.md `02-code` says "use `constants/` or i18n keys".
 - **S2 action**: introduce `apps/web/src/constants/strings.ts` (or i18n setup) before adding a 3rd page.
 
-### 🟡 [LOW] web — MeetingSummary local interface duplicates shared schema
+### ✅ [DONE] web — MeetingSummary already uses shared MeetingResponse (verified 2026-04-08)
+
+### 🟡 [LOW] web — MeetingSummary local interface duplicates shared schema (HISTORICAL)
 - Source: `apps/web/src/pages/MeetingsPage.tsx:3-6`
 - Local `MeetingSummary` interface mirrors `MeetingResponse` from `@meetflow/shared-types`.
 - **S2 action**: when `fetchMeetings()` is wired, remove the local interface and use the shared type directly.
@@ -44,7 +53,10 @@
 
 ## Backlog from earlier work
 
-### 🟠 [MED] G007 — implement real PII masking in PiiSanitizerService
+### ✅ [DONE] G007 — PII regex masking implemented (PR #3, 2026-04-08)
+email / KRRN / 신용카드(Luhn) / 전화 4종 마스킹 + jest 16/16 PASS. 인명 NER만 deferred.
+
+### 🟠 [MED] G007 — implement real PII masking in PiiSanitizerService (HISTORICAL)
 - Source: `apps/api/src/common/pii-sanitizer/pii-sanitizer.service.ts`, `apps/worker/src/common/pii-sanitizer/pii-sanitizer.service.ts`
 - S1 stub returns input unchanged. The architectural barrier is in place; only the masking logic is missing.
 - **S2 action**: regex-based masking for email, phone numbers, KR resident-ids, names. Cover both api and worker copies (or extract into shared package).
