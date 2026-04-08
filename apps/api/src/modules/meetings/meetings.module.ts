@@ -13,6 +13,6 @@ import { MeetingsRepository } from './meetings.repository'
   imports: [AuthModule],
   controllers: [MeetingsController],
   providers: [MeetingsService, MeetingsRepository],
-  exports: [MeetingsService]
+  exports: [MeetingsService, MeetingsRepository]
 })
 export class MeetingsModule {}

@@ -1,7 +1,7 @@
 // meetflow — Prisma schema
 // -------------------------------------------------------------
-// S2 scope: users + meetings only. audio_assets, processing_jobs,
-// audit_logs are INTENT.md-planned but deferred to S3+.
+// Scope: users, meetings, audio_assets (S3). processing_jobs and
+// audit_logs remain deferred to later slices.
 //
 // Rules:
 //   - Every FK column MUST have an @@index (02-code Hard Bans)
@@ -38,6 +38,13 @@ enum MeetingLanguage {
   en
 }
 
+enum AudioStatus {
+  pending
+  uploaded
+  verified
+  failed
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -64,10 +71,28 @@ model Meeting {
   updatedAt   DateTime        @updatedAt @map("updated_at")
   deletedAt   DateTime?       @map("deleted_at")
 
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  audioAssets AudioAsset[]
 
   @@index([ownerId])
   @@index([deletedAt])
   @@index([ownerId, deletedAt])
   @@map("meetings")
+}
+
+model AudioAsset {
+  id          String      @id @default(uuid()) @db.Uuid
+  meetingId   String      @map("meeting_id") @db.Uuid
+  storageKey  String      @unique @map("storage_key")
+  contentType String      @map("content_type") @db.VarChar(64)
+  sizeBytes   BigInt      @map("size_bytes")
+  durationMs  Int?        @map("duration_ms")
+  status      AudioStatus @default(pending)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@map("audio_assets")
 }

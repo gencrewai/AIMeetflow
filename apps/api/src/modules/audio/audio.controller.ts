@@ -2,9 +2,10 @@ import {
   Body,
   Controller,
   Param,
+  ParseUUIDPipe,
   Post,
   Sse,
-  UsePipes,
+  UseGuards,
   type MessageEvent
 } from '@nestjs/common'
 import { interval, map, type Observable } from 'rxjs'
@@ -15,39 +16,41 @@ import {
 } from '@meetflow/shared-types'
 import { AudioService } from './audio.service'
 import { ZodValidationPipe } from '../auth/dto/zod-validation.pipe'
-
-// FIXME(S2): import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
+import { CurrentUser } from '../auth/decorators/current-user.decorator'
 
 interface StartTranscriptionResponse {
   jobId: string
 }
 
+// NOTE: ZodValidationPipe attached at the @Body() parameter level — NOT via
+// @UsePipes() at the method level. See meetings.controller.ts for rationale
+// and FAILURE_LOG.md FAIL-002.
 @Controller('audio')
+@UseGuards(JwtAuthGuard)
 export class AudioController {
   constructor(private readonly audio: AudioService) {}
 
-  // FIXME(S2): add @UseGuards(JwtAuthGuard) + verify caller owns the meeting
   @Post('upload-url')
-  @UsePipes(new ZodValidationPipe(RequestUploadUrlSchema))
   async requestUploadUrl(
-    @Body() body: RequestUploadUrl
+    @CurrentUser('id') ownerId: string,
+    @Body(new ZodValidationPipe(RequestUploadUrlSchema)) body: RequestUploadUrl
   ): Promise<UploadUrlResponse> {
-    return this.audio.createUploadUrl(body)
+    return this.audio.createUploadUrl(ownerId, body)
   }
 
-  // FIXME(S2): add @UseGuards(JwtAuthGuard) + verify ownership of audio asset
   @Post(':id/transcribe')
   async startTranscription(
-    @Param('id') id: string
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<StartTranscriptionResponse> {
-    return this.audio.startTranscription(id)
+    return this.audio.startTranscription(id, ownerId)
   }
 
-  // FIXME(S2): add @UseGuards(JwtAuthGuard) + scope SSE stream to authorized callers
-  // FIXME(S2): wire to BullMQ job progress events via Redis pub/sub
+  // FIXME(S4): wire to BullMQ job progress events via Redis pub/sub
   @Sse(':id/sse')
   streamProgress(@Param('id') id: string): Observable<MessageEvent> {
-    // S1 stub: emit a heartbeat every 5s so the web client can verify the wiring.
+    // Heartbeat every 5s until real job events land.
     return interval(5000).pipe(
       map((tick: number): MessageEvent => ({
         type: 'progress',
@@ -55,7 +58,7 @@ export class AudioController {
           audioId: id,
           tick,
           status: 'stub',
-          message: 'FIXME(S2): replace with real BullMQ job progress events'
+          message: 'FIXME(S4): replace with real BullMQ job progress events'
         }
       }))
     )

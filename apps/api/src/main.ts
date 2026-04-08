@@ -1,4 +1,8 @@
 import 'reflect-metadata'
+// Load .env from the package cwd (apps/api) BEFORE env validation. Nest's
+// ConfigModule runs too late — it's instantiated after NestFactory, which
+// runs after our EnvSchema.safeParse below.
+import 'dotenv/config'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sanitize process.env BEFORE NestFactory / ConfigModule / PrismaClient run.
