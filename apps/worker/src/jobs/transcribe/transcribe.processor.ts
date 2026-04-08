@@ -17,7 +17,7 @@ export class TranscribeProcessor extends WorkerHost {
   async process(job: Job<TranscribeJobData>): Promise<TranscribeJobResult> {
     this.logger.log(`transcribe job started id=${job.id} meeting=${job.data.meetingId}`);
     try {
-      const result = await this.transcribeService.run(job.data);
+      const result = await this.transcribeService.run(job.data, job);
       this.logger.log(
         `transcribe job done id=${job.id} segments=${result.segments.length}`,
       );

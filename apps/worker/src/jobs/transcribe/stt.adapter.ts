@@ -14,8 +14,10 @@ export interface SttResult {
   segments: SttSegment[];
 }
 
+import type { Job } from 'bullmq';
+
 export interface SttAdapter {
-  transcribe(audioUrl: string, language: string): Promise<SttResult>;
+  transcribe(audioUrl: string, language: string, job?: Job): Promise<SttResult>;
 }
 
 /** DI token for the adapter (since interfaces are erased at runtime). */

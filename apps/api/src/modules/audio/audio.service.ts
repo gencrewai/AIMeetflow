@@ -4,6 +4,8 @@ import {
   Logger,
   NotFoundException
 } from '@nestjs/common'
+import { InjectQueue } from '@nestjs/bullmq'
+import type { Queue } from 'bullmq'
 import type {
   AudioAssetResponse,
   RequestUploadUrl,
@@ -15,6 +17,8 @@ import {
 } from '../../common/storage/storage.provider'
 import { AudioAssetsRepository } from './audio.repository'
 import { MeetingsRepository } from '../meetings/meetings.repository'
+import { AudioEventsService } from './audio.events.service'
+import { TRANSCRIBE_QUEUE, type TranscribeJobData } from './audio.queue'
 
 const UPLOAD_URL_TTL_SECONDS = 15 * 60
 
@@ -34,7 +38,9 @@ export class AudioService {
   constructor(
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
     private readonly assets: AudioAssetsRepository,
-    private readonly meetings: MeetingsRepository
+    private readonly meetings: MeetingsRepository,
+    private readonly events: AudioEventsService,
+    @InjectQueue(TRANSCRIBE_QUEUE) private readonly transcribeQueue: Queue<TranscribeJobData>
   ) {}
 
   async createUploadUrl(
@@ -90,9 +96,29 @@ export class AudioService {
     audioId: string,
     ownerId: string
   ): Promise<{ jobId: string }> {
-    await this.getAssetForOwner(audioId, ownerId)
-    // FIXME(S4): enqueue 'transcribe' job into BullMQ via @nestjs/bullmq
-    this.logger.log(`stub startTranscription audioId=${audioId}`)
-    return { jobId: `stub-job-${audioId}` }
+    const asset = await this.getAssetForOwner(audioId, ownerId)
+    const meeting = await this.meetings.findByIdAndOwner(asset.meeting_id, ownerId)
+    // meeting presence already verified by getAssetForOwner, but TS narrow.
+    if (!meeting) throw new NotFoundException('meeting not found')
+
+    const job = await this.transcribeQueue.add(
+      'transcribe',
+      {
+        audioAssetId: asset.id,
+        meetingId: asset.meeting_id,
+        userId: ownerId,
+        language: meeting.language
+      },
+      {
+        removeOnComplete: { age: 3600, count: 100 },
+        removeOnFail: { age: 24 * 3600 }
+      }
+    )
+    if (!job.id) {
+      throw new Error('BullMQ did not return a job id — cannot track progress')
+    }
+    this.events.register(job.id, asset.id)
+    this.logger.log(`enqueued transcribe jobId=${job.id} audioId=${asset.id}`)
+    return { jobId: job.id }
   }
 }

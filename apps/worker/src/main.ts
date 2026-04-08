@@ -2,6 +2,7 @@
 // Worker bootstrap — NestJS standalone application context (no HTTP server).
 
 import 'reflect-metadata';
+import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { INestApplicationContext } from '@nestjs/common';

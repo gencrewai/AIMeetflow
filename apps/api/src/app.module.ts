@@ -3,7 +3,8 @@
 // See: src/common/pii-sanitizer/pii-sanitizer.service.ts
 
 import { Module } from '@nestjs/common'
-import { ConfigModule } from '@nestjs/config'
+import { ConfigModule, ConfigService } from '@nestjs/config'
+import { BullModule } from '@nestjs/bullmq'
 import { PrismaModule } from './prisma/prisma.module'
 import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module'
 import { HealthModule } from './modules/health/health.module'
@@ -27,6 +28,18 @@ import { AudioModule } from './modules/audio/audio.module'
       // FIXME(S3): add validation schema (zod or joi) for required env vars
       ignoreEnvFile: true,
       cache: true
+    }),
+    // Global BullMQ connection — queues are registered per-module via
+    // BullModule.registerQueue({ name }). Connection URL comes from REDIS_URL
+    // (validated at boot by EnvSchema in main.ts).
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: {
+          url: config.get<string>('REDIS_URL') ?? 'redis://localhost:6379'
+        } as unknown as Record<string, unknown>
+      })
     }),
     // Global Prisma client — repositories inject PrismaService without re-importing
     PrismaModule,

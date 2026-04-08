@@ -8,13 +8,14 @@ import {
   UseGuards,
   type MessageEvent
 } from '@nestjs/common'
-import { interval, map, type Observable } from 'rxjs'
+import { map, merge, interval, type Observable } from 'rxjs'
 import {
   RequestUploadUrlSchema,
   type RequestUploadUrl,
   type UploadUrlResponse
 } from '@meetflow/shared-types'
 import { AudioService } from './audio.service'
+import { AudioEventsService } from './audio.events.service'
 import { ZodValidationPipe } from '../auth/dto/zod-validation.pipe'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
@@ -29,7 +30,10 @@ interface StartTranscriptionResponse {
 @Controller('audio')
 @UseGuards(JwtAuthGuard)
 export class AudioController {
-  constructor(private readonly audio: AudioService) {}
+  constructor(
+    private readonly audio: AudioService,
+    private readonly events: AudioEventsService
+  ) {}
 
   @Post('upload-url')
   async requestUploadUrl(
@@ -47,20 +51,22 @@ export class AudioController {
     return this.audio.startTranscription(id, ownerId)
   }
 
-  // FIXME(S4): wire to BullMQ job progress events via Redis pub/sub
+  // SSE stream for a specific audio asset. Merges real BullMQ QueueEvents
+  // (active/progress/completed/failed) with a 25s heartbeat so intermediaries
+  // don't close the connection during quiet periods.
+  //
+  // FIXME(S5): scope by JWT — currently guarded at class level via JwtAuthGuard,
+  // but no per-audio ownership check. Add once SSE auth is formalized.
   @Sse(':id/sse')
-  streamProgress(@Param('id') id: string): Observable<MessageEvent> {
-    // Heartbeat every 5s until real job events land.
-    return interval(5000).pipe(
-      map((tick: number): MessageEvent => ({
-        type: 'progress',
-        data: {
-          audioId: id,
-          tick,
-          status: 'stub',
-          message: 'FIXME(S4): replace with real BullMQ job progress events'
-        }
-      }))
+  streamProgress(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Observable<MessageEvent> {
+    const progress$ = this.events.streamFor(id).pipe(
+      map((ev): MessageEvent => ({ type: ev.phase, data: ev }))
     )
+    const heartbeat$ = interval(25_000).pipe(
+      map((tick): MessageEvent => ({ type: 'heartbeat', data: { audioId: id, tick } }))
+    )
+    return merge(progress$, heartbeat$)
   }
 }
