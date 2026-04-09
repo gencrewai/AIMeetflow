@@ -55,6 +55,12 @@ CREATE INDEX "transcript_segments_version_id_idx" ON "transcript_segments"("vers
 -- CreateIndex
 CREATE INDEX "transcript_segments_meeting_id_idx" ON "transcript_segments"("meeting_id");
 
+-- CreateIndex
+CREATE INDEX "transcript_segments_speaker_id_idx" ON "transcript_segments"("speaker_id");
+
+-- CreateIndex
+CREATE INDEX "transcript_versions_edited_by_idx" ON "transcript_versions"("edited_by");
+
 -- AddForeignKey
 ALTER TABLE "speakers" ADD CONSTRAINT "speakers_meeting_id_fkey" FOREIGN KEY ("meeting_id") REFERENCES "meetings"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 

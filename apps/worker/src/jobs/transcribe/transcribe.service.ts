@@ -7,6 +7,7 @@ import type { TranscribeJobData, TranscribeJobResult } from './dto/transcribe-jo
 import { TranscriptRepository } from '../../repositories/transcript.repository';
 import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
 import type { DiarizeJobData } from '../diarize/dto/diarize-job.dto';
+import { PiiSanitizerService } from '../../common/pii-sanitizer/pii-sanitizer.service';
 
 @Injectable()
 export class TranscribeService {
@@ -16,6 +17,7 @@ export class TranscribeService {
     @Inject(STT_ADAPTER) private readonly stt: SttAdapter,
     private readonly transcriptRepository: TranscriptRepository,
     @InjectQueue(DIARIZE_QUEUE) private readonly diarizeQueue: Queue<DiarizeJobData>,
+    private readonly piiSanitizer: PiiSanitizerService,
   ) {}
 
   async run(data: TranscribeJobData, job?: Job): Promise<TranscribeJobResult> {
@@ -39,7 +41,8 @@ export class TranscribeService {
       meetingId: data.meetingId,
       startMs: Math.round(seg.start * 1000),
       endMs: Math.round(seg.end * 1000),
-      text: seg.text,
+      // LLM-INPUT-BARRIER: sanitize PII before persisting transcript text to DB.
+      text: this.piiSanitizer.sanitize(seg.text),
     }));
 
     const { count } = await this.transcriptRepository.createSegments(segmentInputs);

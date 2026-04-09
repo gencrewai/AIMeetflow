@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import { SignupRequestSchema } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
+import { STRINGS } from '../constants/strings';
 
 type SignupFormValues = z.infer<typeof SignupRequestSchema>;
 
@@ -41,16 +42,16 @@ function SignupPage(): JSX.Element {
 
   const errorMessage =
     mutation.error instanceof ApiError
-      ? 'Could not create account. Please try a different email.'
+      ? STRINGS.signup.errorEmailTaken
       : mutation.isError
-        ? 'Could not create account.'
+        ? STRINGS.signup.errorGeneric
         : null;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
         <h1 className="text-2xl font-semibold text-slate-900 mb-6 text-center">
-          Create your meetflow account
+          {STRINGS.signup.pageTitle}
         </h1>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div>
@@ -58,7 +59,7 @@ function SignupPage(): JSX.Element {
               htmlFor="name"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Name
+              {STRINGS.signup.nameLabel}
             </label>
             <input
               id="name"
@@ -76,7 +77,7 @@ function SignupPage(): JSX.Element {
               htmlFor="email"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Email
+              {STRINGS.signup.emailLabel}
             </label>
             <input
               id="email"
@@ -94,7 +95,7 @@ function SignupPage(): JSX.Element {
               htmlFor="password"
               className="block text-sm font-medium text-slate-700 mb-1"
             >
-              Password
+              {STRINGS.signup.passwordLabel}
             </label>
             <input
               id="password"
@@ -115,13 +116,13 @@ function SignupPage(): JSX.Element {
             disabled={isSubmitting || mutation.isPending}
             className="w-full rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-400"
           >
-            {mutation.isPending ? 'Creating account...' : 'Create account'}
+            {mutation.isPending ? STRINGS.signup.submitButtonPending : STRINGS.signup.submitButton}
           </button>
         </form>
         <p className="mt-6 text-center text-sm text-slate-600">
-          Already have an account?{' '}
+          {STRINGS.signup.hasAccountPrompt}{' '}
           <Link to="/login" className="font-medium text-slate-900 hover:underline">
-            Sign in
+            {STRINGS.signup.signInLink}
           </Link>
         </p>
       </div>

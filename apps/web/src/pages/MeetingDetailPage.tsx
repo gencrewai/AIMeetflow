@@ -46,6 +46,10 @@ function MeetingDetailPage(): JSX.Element {
       setError(STRINGS.meetingDetail.errorNotAuthenticated);
       return;
     }
+    // SECURITY NOTE: EventSource does not support custom headers.
+    // The access token is passed as a URL query parameter, which may appear in
+    // server access logs, browser history, and proxy/CDN logs.
+    // TODO(S8): replace with a short-lived SSE ticket endpoint to avoid token exposure.
     const url = `${getApiBase()}/audio/${audioId}/sse?access_token=${encodeURIComponent(token)}`;
     const source = new EventSource(url);
 

@@ -120,6 +120,7 @@ model TranscriptVersion {
 
   @@index([meetingId])
   @@index([meetingId, isCurrent])
+  @@index([editedBy])
   @@map("transcript_versions")
 }
 
@@ -139,6 +140,7 @@ model TranscriptSegment {
 
   @@index([versionId])
   @@index([meetingId])
+  @@index([speakerId])
   @@map("transcript_segments")
 }
 

@@ -50,5 +50,18 @@ export const STRINGS = {
     errorSseClosed: 'SSE connection closed',
     phaseLabel: 'Phase:',
     missingId: 'missing meeting id'
+  },
+
+  signup: {
+    pageTitle: 'Create your meetflow account',
+    nameLabel: 'Name',
+    emailLabel: 'Email',
+    passwordLabel: 'Password',
+    submitButton: 'Create account',
+    submitButtonPending: 'Creating account...',
+    errorEmailTaken: 'Could not create account. Please try a different email.',
+    errorGeneric: 'Could not create account.',
+    hasAccountPrompt: 'Already have an account?',
+    signInLink: 'Sign in'
   }
 } as const

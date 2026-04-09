@@ -49,6 +49,7 @@ export class TranscriptRepository {
    * Create a new TranscriptVersion for a meeting.
    * Marks all previous versions for the meeting as non-current so at most one
    * version has isCurrent=true at any time.
+   * Auto-increments version number based on the current max version for the meeting.
    */
   async createVersion(input: CreateVersionInput): Promise<TranscriptVersionRecord> {
     return this.prisma.$transaction(async (tx) => {
@@ -57,10 +58,17 @@ export class TranscriptRepository {
         data: { isCurrent: false },
       });
 
+      const existing = await tx.transcriptVersion.findFirst({
+        where: { meetingId: input.meetingId },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+      });
+      const nextVersion = input.version ?? (existing?.version ?? 0) + 1;
+
       return tx.transcriptVersion.create({
         data: {
           meetingId: input.meetingId,
-          version: input.version ?? 1,
+          version: nextVersion,
           isCurrent: true,
         },
       });
