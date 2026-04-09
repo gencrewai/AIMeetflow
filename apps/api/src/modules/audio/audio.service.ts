@@ -93,6 +93,26 @@ export class AudioService {
     return asset
   }
 
+  /**
+   * Server-side proxy upload — receives audio bytes from the API request body
+   * and PUTs them directly to object storage. Used as a CORS-safe alternative
+   * to presigned PUT URLs (MinIO does not send Access-Control-Allow-Origin by default).
+   */
+  async proxyUpload(
+    ownerId: string,
+    audioId: string,
+    buffer: Buffer,
+    contentType: string
+  ): Promise<void> {
+    this.logger.log(`proxyUpload start audioId=${audioId} bytes=${buffer.length} contentType=${contentType}`)
+    if (buffer.length === 0) {
+      throw new Error('proxyUpload received empty buffer — body parsing may have failed')
+    }
+    const asset = await this.getAssetForOwner(audioId, ownerId)
+    await this.storage.uploadBuffer(asset.storage_key, buffer, contentType)
+    this.logger.log(`proxyUpload done audioId=${audioId} bytes=${buffer.length}`)
+  }
+
   async startTranscription(
     audioId: string,
     ownerId: string
@@ -106,6 +126,7 @@ export class AudioService {
       'transcribe',
       {
         audioAssetId: asset.id,
+        storageKey: asset.storage_key,
         meetingId: asset.meeting_id,
         userId: ownerId,
         language: meeting.language

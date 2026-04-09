@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards
@@ -14,11 +15,13 @@ import {
 import {
   CreateMeetingRequestSchema,
   ListMeetingsQuerySchema,
+  UpdateMeetingRequestSchema,
   type CreateMeetingRequest,
   type ListMeetingsQuery,
-  type MeetingResponse
+  type MeetingResponse,
+  type UpdateMeetingRequest
 } from '@meetflow/shared-types'
-import { MeetingsService } from './meetings.service'
+import { MeetingsService, type TranscriptResponse } from './meetings.service'
 import { ZodValidationPipe } from '../auth/dto/zod-validation.pipe'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
@@ -59,6 +62,15 @@ export class MeetingsController {
     return this.meetings.findOne(id, ownerId)
   }
 
+  @Patch(':id')
+  async update(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(new ZodValidationPipe(UpdateMeetingRequestSchema)) body: UpdateMeetingRequest
+  ): Promise<MeetingResponse> {
+    return this.meetings.update(id, ownerId, body)
+  }
+
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
@@ -66,5 +78,13 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<void> {
     await this.meetings.softDelete(id, ownerId)
+  }
+
+  @Get(':id/transcript')
+  async getTranscript(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Promise<TranscriptResponse | null> {
+    return this.meetings.getTranscript(id, ownerId)
   }
 }

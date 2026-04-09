@@ -2,9 +2,23 @@ import { Injectable, NotFoundException } from '@nestjs/common'
 import type {
   CreateMeetingRequest,
   ListMeetingsQuery,
-  MeetingResponse
+  MeetingResponse,
+  UpdateMeetingRequest
 } from '@meetflow/shared-types'
 import { MeetingsRepository } from './meetings.repository'
+import { TranscriptsRepository } from '../transcripts/transcripts.repository'
+
+export interface TranscriptSegmentResponse {
+  start_ms: number
+  end_ms: number
+  text: string
+  speaker_id: string | null
+}
+
+export interface TranscriptResponse {
+  version_id: string
+  segments: TranscriptSegmentResponse[]
+}
 
 /**
  * Meetings service — domain orchestration for meeting CRUD.
@@ -19,7 +33,10 @@ import { MeetingsRepository } from './meetings.repository'
  */
 @Injectable()
 export class MeetingsService {
-  constructor(private readonly repo: MeetingsRepository) {}
+  constructor(
+    private readonly repo: MeetingsRepository,
+    private readonly transcripts: TranscriptsRepository,
+  ) {}
 
   async create(ownerId: string, input: CreateMeetingRequest): Promise<MeetingResponse> {
     return this.repo.create({
@@ -47,10 +64,40 @@ export class MeetingsService {
     return meeting
   }
 
+  async update(id: string, ownerId: string, input: UpdateMeetingRequest): Promise<MeetingResponse> {
+    const updated = await this.repo.update(id, ownerId, {
+      title: input.title,
+      language: input.language
+    })
+    if (!updated) {
+      throw new NotFoundException(`meeting not found: ${id}`)
+    }
+    return updated
+  }
+
   async softDelete(id: string, ownerId: string): Promise<void> {
     const ok = await this.repo.softDelete(id, ownerId)
     if (!ok) {
       throw new NotFoundException(`meeting not found: ${id}`)
+    }
+  }
+
+  async getTranscript(meetingId: string, ownerId: string): Promise<TranscriptResponse | null> {
+    // Ownership check first
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const version = await this.transcripts.findCurrentVersion(meetingId)
+    if (!version) return null
+
+    return {
+      version_id: version.id,
+      segments: version.segments.map((s) => ({
+        start_ms: s.startMs,
+        end_ms: s.endMs,
+        text: s.text,
+        speaker_id: s.speakerId,
+      })),
     }
   }
 }

@@ -76,6 +76,22 @@ export class MeetingsRepository {
    * (service) maps a `false` result to a uniform NotFoundException to avoid
    * leaking existence of meetings owned by other users.
    */
+  async update(
+    id: string,
+    ownerId: string,
+    data: { title?: string; language?: 'ko' | 'en' }
+  ): Promise<MeetingResponse | null> {
+    const result = await this.prisma.meeting.updateMany({
+      where: { id, ownerId, deletedAt: null },
+      data: {
+        ...(data.title !== undefined && { title: data.title }),
+        ...(data.language !== undefined && { language: data.language })
+      }
+    })
+    if (result.count === 0) return null
+    return this.findByIdAndOwner(id, ownerId)
+  }
+
   async softDelete(id: string, ownerId: string): Promise<boolean> {
     const result = await this.prisma.meeting.updateMany({
       where: { id, ownerId, deletedAt: null },

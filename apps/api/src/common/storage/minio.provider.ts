@@ -36,7 +36,11 @@ export class MinioProvider implements StorageProvider {
       endpoint,
       region,
       credentials: { accessKeyId, secretAccessKey },
-      forcePathStyle: true
+      forcePathStyle: true,
+      // MinIO does not support AWS SDK v3 automatic checksum calculation.
+      // Disable it to prevent AggregateError on PutObject.
+      requestChecksumCalculation: 'WHEN_REQUIRED',
+      responseChecksumValidation: 'WHEN_REQUIRED',
     })
     this.logger.log(`minio client ready endpoint=${endpoint} bucket=${this.bucket}`)
   }
@@ -48,6 +52,17 @@ export class MinioProvider implements StorageProvider {
       ContentType: contentType
     })
     return getSignedUrl(this.client, cmd, { expiresIn: ttl })
+  }
+
+  async uploadBuffer(key: string, buffer: Buffer, contentType: string): Promise<void> {
+    await this.client.send(new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      Body: buffer,
+      ContentType: contentType,
+      ContentLength: buffer.length
+    }))
+    this.logger.log(`uploadBuffer key=${key} bytes=${buffer.length}`)
   }
 
   async getDownloadUrl(key: string, ttl: number): Promise<string> {

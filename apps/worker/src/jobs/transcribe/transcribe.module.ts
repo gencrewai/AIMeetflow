@@ -3,7 +3,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { TranscribeProcessor, TRANSCRIBE_QUEUE } from './transcribe.processor';
 import { TranscribeService } from './transcribe.service';
 import { STT_ADAPTER } from './stt.adapter';
-import { StubSttAdapter } from './stub-stt.adapter';
+import { WhisperSttAdapter } from './whisper-stt.adapter';
 import { TranscriptRepository } from '../../repositories/transcript.repository';
 import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
 
@@ -17,11 +17,9 @@ import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
     TranscribeProcessor,
     TranscribeService,
     TranscriptRepository,
-    // FIXME(S2): swap StubSttAdapter for WhisperAdapter / DeepgramAdapter
-    // based on the STT_PROVIDER env var (factory provider).
     {
       provide: STT_ADAPTER,
-      useClass: StubSttAdapter,
+      useClass: WhisperSttAdapter,
     },
   ],
 })

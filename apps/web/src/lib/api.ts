@@ -6,6 +6,7 @@ import type {
   RequestUploadUrl,
   SignupRequest,
   TokenResponse,
+  UpdateMeetingRequest,
   UploadUrlResponse,
   UserResponse,
 } from '@meetflow/shared-types';
@@ -158,6 +159,18 @@ interface SignupResponseBody {
   user: UserResponse;
 }
 
+export interface TranscriptSegment {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  speaker_id: string | null;
+}
+
+export interface TranscriptResponse {
+  version_id: string;
+  segments: TranscriptSegment[];
+}
+
 interface LoginResponseBody {
   tokens: TokenResponse;
   user: UserResponse;
@@ -190,12 +203,18 @@ export const api = {
     get: (id: string) => request<MeetingResponse>(`meetings/${id}`),
     create: (body: CreateMeetingRequest) =>
       request<MeetingResponse>('meetings', { method: 'POST', body }),
+    update: (id: string, body: UpdateMeetingRequest) =>
+      request<MeetingResponse>(`meetings/${id}`, { method: 'PATCH', body }),
     remove: (id: string) =>
       request<void>(`meetings/${id}`, { method: 'DELETE' }),
+    getTranscript: (id: string) =>
+      request<TranscriptResponse | null>(`meetings/${id}/transcript`),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>
       request<UploadUrlResponse>('audio/upload-url', { method: 'POST', body }),
+    proxyUpload: (audioId: string, blob: Blob, contentType: string) =>
+      proxyUploadToApi(`audio/${audioId}/upload`, blob, contentType),
     startTranscribe: (audioId: string) =>
       request<{ jobId: string }>(`audio/${audioId}/transcribe`, { method: 'POST' }),
   },
@@ -204,6 +223,7 @@ export const api = {
 /**
  * Direct PUT to a presigned storage URL. Uses bare fetch — no Authorization
  * header (the presigned URL is pre-authenticated) and no credentials.
+ * NOTE: May fail in local dev due to MinIO CORS. Use proxyUploadToApi instead.
  */
 export async function uploadToStorage(
   uploadUrl: string,
@@ -217,5 +237,28 @@ export async function uploadToStorage(
   });
   if (!response.ok) {
     throw new Error(`storage upload failed: ${response.status}`);
+  }
+}
+
+/**
+ * Upload audio through the API server (CORS-safe proxy).
+ * The API server streams the bytes to object storage server-side.
+ */
+async function proxyUploadToApi(
+  path: string,
+  blob: Blob,
+  contentType: string,
+): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': contentType };
+  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+  const response = await fetch(buildUrl(path), {
+    method: 'PUT',
+    credentials: 'include',
+    headers,
+    body: blob,
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(`upload failed (${response.status}): ${text}`);
   }
 }

@@ -33,6 +33,12 @@ export const MeetingResponseSchema = z.object({
 })
 export type MeetingResponse = z.infer<typeof MeetingResponseSchema>
 
+export const UpdateMeetingRequestSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  language: MeetingLanguageSchema.optional()
+})
+export type UpdateMeetingRequest = z.infer<typeof UpdateMeetingRequestSchema>
+
 export const ListMeetingsQuerySchema = PaginationQuerySchema.extend({
   status: MeetingStatusSchema.optional(),
   q: z.string().optional()

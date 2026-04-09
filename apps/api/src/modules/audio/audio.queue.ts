@@ -9,6 +9,7 @@ export const TRANSCRIBE_QUEUE = 'transcribe'
 
 export interface TranscribeJobData {
   audioAssetId: string
+  storageKey: string
   meetingId: string
   userId: string
   language: string

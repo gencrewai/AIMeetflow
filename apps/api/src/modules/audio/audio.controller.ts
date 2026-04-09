@@ -1,13 +1,18 @@
 import {
   Body,
   Controller,
+  HttpCode,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
+  Req,
   Sse,
   UseGuards,
   type MessageEvent
 } from '@nestjs/common'
+import type { Request } from 'express'
 import { map, merge, interval, type Observable } from 'rxjs'
 import {
   RequestUploadUrlSchema,
@@ -41,6 +46,38 @@ export class AudioController {
     @Body(new ZodValidationPipe(RequestUploadUrlSchema)) body: RequestUploadUrl
   ): Promise<UploadUrlResponse> {
     return this.audio.createUploadUrl(ownerId, body)
+  }
+
+  // Server-side proxy upload — avoids CORS issues with MinIO presigned PUT URLs.
+  // express.raw() middleware (registered in main.ts before express.json()) pre-parses
+  // the binary body into req.body as a Buffer, so we read req.body directly.
+  // If express.raw() hasn't run for some reason (body already consumed), fall back
+  // to streaming.
+  @Put(':id/upload')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async proxyUpload(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Req() req: Request
+  ): Promise<void> {
+    const contentType = req.headers['content-type'] ?? 'audio/webm'
+    let buffer: Buffer
+
+    if (Buffer.isBuffer(req.body) && req.body.length > 0) {
+      // express.raw() already parsed the body — fast path
+      buffer = req.body
+    } else {
+      // Fallback: stream not yet consumed
+      const chunks: Buffer[] = []
+      await new Promise<void>((resolve, reject) => {
+        req.on('data', (chunk: Buffer) => chunks.push(chunk))
+        req.on('end', resolve)
+        req.on('error', reject)
+      })
+      buffer = Buffer.concat(chunks)
+    }
+
+    await this.audio.proxyUpload(ownerId, id, buffer, contentType)
   }
 
   @Post(':id/transcribe')

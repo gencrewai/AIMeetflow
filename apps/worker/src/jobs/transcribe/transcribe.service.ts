@@ -25,11 +25,7 @@ export class TranscribeService {
       `transcribe.run meeting=${data.meetingId} asset=${data.audioAssetId} lang=${data.language}`,
     );
 
-    // FIXME(S5): resolve audioAssetId → signed audio URL via AssetRepository.
-    // S6: still using stub URL; real URL resolution is a separate slice.
-    const audioUrl = `asset://${data.audioAssetId}`;
-
-    const sttResult = await this.stt.transcribe(audioUrl, data.language, job);
+    const sttResult = await this.stt.transcribe(data.storageKey, data.language, job);
 
     // Persist transcript to DB: create a new version, then batch-insert segments.
     const version = await this.transcriptRepository.createVersion({

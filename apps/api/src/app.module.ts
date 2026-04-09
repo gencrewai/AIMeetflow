@@ -13,6 +13,7 @@ import { HealthModule } from './modules/health/health.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { MeetingsModule } from './modules/meetings/meetings.module'
 import { AudioModule } from './modules/audio/audio.module'
+import { RealtimeModule } from './modules/audio/realtime.module'
 import { TranscriptsModule } from './modules/transcripts/transcripts.module'
 
 @Module({
@@ -51,7 +52,6 @@ import { TranscriptsModule } from './modules/transcripts/transcripts.module'
     // BullModule.registerQueue({ name }). Connection URL comes from REDIS_URL
     // (validated at boot by EnvSchema in main.ts).
     BullModule.forRootAsync({
-      imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
         connection: {
@@ -67,6 +67,7 @@ import { TranscriptsModule } from './modules/transcripts/transcripts.module'
     AuthModule,
     MeetingsModule,
     AudioModule,
+    RealtimeModule,
     TranscriptsModule
   ],
   providers: [
