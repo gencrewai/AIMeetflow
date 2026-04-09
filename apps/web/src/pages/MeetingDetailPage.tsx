@@ -234,7 +234,7 @@ function MeetingDetailPage(): JSX.Element {
       handle('completed')(event);
       source.close();
       // Fetch transcript after completion
-      void api.meetings.getTranscript(meetingId).then((res) => {
+      void api.meetings.getTranscript(meetingId!).then((res) => {
         if (res?.segments) setTranscript(res.segments);
       });
     }) as EventListener);
@@ -308,6 +308,7 @@ function MeetingDetailPage(): JSX.Element {
   const isProcessing = ['uploading', 'enqueued', 'active', 'progress'].includes(phase);
   const recording = rt.recording;
   const recordingMs = rt.elapsedMs;
+  const { connecting, sessionReady, volume } = rt;
   const meeting = meetingQuery.data;
   const statusCfg = meeting ? (STATUS_CONFIG[meeting.status] ?? { label: meeting.status, color: 'var(--text-muted)' }) : null;
 
@@ -373,8 +374,32 @@ function MeetingDetailPage(): JSX.Element {
               <p className="mb-4 text-xs" style={{ color: 'var(--text-muted)' }}>
                 말하는 즉시 실시간으로 전사됩니다. 배경 소음은 자동으로 무시됩니다.
               </p>
+
+              {/* Waveform bars — visible while recording */}
+              {recording && (
+                <div className="mb-4 flex items-end justify-center gap-0.5 h-10">
+                  {Array.from({ length: 32 }, (_, i) => {
+                    // Pseudo-random static multiplier per bar (0.3–1.0) for natural look
+                    const mult = 0.3 + ((i * 7 + 3) % 10) / 14;
+                    const h = Math.max(0.06, volume * mult);
+                    return (
+                      <div
+                        key={i}
+                        className="w-1 rounded-full"
+                        style={{
+                          height: `${Math.round(h * 100)}%`,
+                          background: sessionReady ? 'var(--accent)' : 'var(--text-muted)',
+                          transition: 'height 80ms ease-out',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="flex items-center gap-4">
-                {!recording ? (
+                {/* Start button */}
+                {!recording && !connecting && (
                   <button
                     type="button"
                     onClick={() => { void startRecording(); }}
@@ -387,11 +412,30 @@ function MeetingDetailPage(): JSX.Element {
                     <MicIcon size={16} />
                     녹음 시작
                   </button>
-                ) : (
+                )}
+
+                {/* Connecting spinner */}
+                {connecting && (
+                  <button
+                    type="button"
+                    disabled
+                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium opacity-70"
+                    style={{ background: 'var(--accent)', color: '#fff' }}
+                  >
+                    <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
+                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                    연결 중...
+                  </button>
+                )}
+
+                {/* Stop button */}
+                {recording && (
                   <button
                     type="button"
                     onClick={stopRecording}
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all animate-pulse"
+                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all"
                     style={{ background: 'var(--status-failed)', color: '#fff' }}
                   >
                     <StopIcon />
@@ -399,14 +443,22 @@ function MeetingDetailPage(): JSX.Element {
                   </button>
                 )}
 
-                {recording && (
-                  <div className="flex items-center gap-2">
+                {/* Timer + session status */}
+                {(recording || connecting) && (
+                  <div className="flex items-center gap-3">
+                    {recording && (
+                      <span className="tabular-nums text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                        {formatDuration(recordingMs)}
+                      </span>
+                    )}
                     <span
-                      className="h-2.5 w-2.5 animate-pulse rounded-full"
-                      style={{ background: 'var(--status-failed)' }}
-                    />
-                    <span className="tabular-nums text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                      {formatDuration(recordingMs)}
+                      className="rounded-full px-2.5 py-0.5 text-xs font-medium"
+                      style={{
+                        background: sessionReady ? 'rgba(34,197,94,0.12)' : 'rgba(234,179,8,0.12)',
+                        color: sessionReady ? '#16a34a' : '#a16207',
+                      }}
+                    >
+                      {sessionReady ? '● 전사 활성' : '○ 세션 준비 중'}
                     </span>
                   </div>
                 )}
@@ -502,20 +554,23 @@ function MeetingDetailPage(): JSX.Element {
             )}
 
             {/* Realtime transcript (live during recording) */}
-            {(recording || rt.sentences.length > 0 || rt.partial) && (
+            {(recording || connecting || rt.sentences.length > 0 || rt.partial) && (
               <section
                 className="rounded-xl p-5"
                 style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
               >
                 <div className="mb-3 flex items-center gap-2">
-                  {recording && (
+                  {(recording || connecting) && (
                     <span
                       className="h-2 w-2 rounded-full animate-pulse"
-                      style={{ background: 'var(--status-failed)' }}
+                      style={{ background: sessionReady ? '#22c55e' : '#eab308' }}
                     />
                   )}
-                  <span className="text-sm font-medium" style={{ color: recording ? 'var(--text-primary)' : 'var(--status-done)' }}>
-                    {recording ? '실시간 전사 중...' : '전사 완료 ✓'}
+                  <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {connecting && !recording ? '서버 연결 중...' :
+                      recording && !sessionReady ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...' :
+                      recording && sessionReady ? '실시간 전사 중 — 말씀해 보세요' :
+                      '전사 완료 ✓'}
                   </span>
                 </div>
                 <div className="space-y-1 max-h-96 overflow-y-auto pr-1">
