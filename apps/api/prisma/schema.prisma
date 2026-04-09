@@ -76,6 +76,7 @@ model Meeting {
   speakers           Speaker[]
   transcriptVersions TranscriptVersion[]
   transcriptSegments TranscriptSegment[]
+  summaries          MeetingSummary[]
 
   @@index([ownerId])
   @@index([deletedAt])
@@ -115,8 +116,9 @@ model TranscriptVersion {
   editedBy  String?  @map("edited_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at")
 
-  meeting  Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
-  segments TranscriptSegment[]
+  meeting   Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  segments  TranscriptSegment[]
+  summaries MeetingSummary[]
 
   @@index([meetingId])
   @@index([meetingId, isCurrent])
@@ -142,6 +144,25 @@ model TranscriptSegment {
   @@index([meetingId])
   @@index([speakerId])
   @@map("transcript_segments")
+}
+
+model MeetingSummary {
+  id                  String   @id @default(uuid()) @db.Uuid
+  meetingId           String   @map("meeting_id") @db.Uuid
+  transcriptVersionId String   @map("transcript_version_id") @db.Uuid
+  summary             String
+  decisions           String[]
+  actionItems         String[] @map("action_items")
+  isOutdated          Boolean  @default(false) @map("is_outdated")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  meeting           Meeting           @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  transcriptVersion TranscriptVersion @relation(fields: [transcriptVersionId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@index([transcriptVersionId])
+  @@map("meeting_summaries")
 }
 
 model AudioAsset {

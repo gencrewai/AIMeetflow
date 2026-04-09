@@ -6,6 +6,7 @@ export const TranscriptSegmentSchema = z.object({
   meeting_id: IdSchema,
   version: z.number().int().min(1),
   speaker_id: IdSchema.nullable(),
+  speaker_label: z.string().nullable().optional(),
   start_ms: z.number().int().nonnegative(),
   end_ms: z.number().int().positive(),
   text: z.string()
