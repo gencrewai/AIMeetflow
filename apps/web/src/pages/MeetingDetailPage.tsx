@@ -9,6 +9,7 @@ import {
   getApiBase,
   uploadToStorage,
 } from '../lib/api';
+import { STRINGS } from '../constants/strings';
 
 type Phase = 'idle' | 'uploading' | 'enqueued' | 'active' | 'progress' | 'completed' | 'failed';
 
@@ -42,7 +43,7 @@ function MeetingDetailPage(): JSX.Element {
     if (!audioId) return;
     const token = getAccessToken();
     if (!token) {
-      setError('not authenticated');
+      setError(STRINGS.meetingDetail.errorNotAuthenticated);
       return;
     }
     const url = `${getApiBase()}/audio/${audioId}/sse?access_token=${encodeURIComponent(token)}`;
@@ -74,7 +75,7 @@ function MeetingDetailPage(): JSX.Element {
       // EventSource auto-reconnects on transient errors; only surface a hard
       // failure when the connection is closed.
       if (source.readyState === EventSource.CLOSED) {
-        setError('SSE connection closed');
+        setError(STRINGS.meetingDetail.errorSseClosed);
       }
     };
 
@@ -107,19 +108,21 @@ function MeetingDetailPage(): JSX.Element {
   };
 
   if (!meetingId) {
-    return <p className="p-8">missing meeting id</p>;
+    return <p className="p-8">{STRINGS.meetingDetail.missingId}</p>;
   }
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-8">
       <div className="mx-auto max-w-3xl">
         <Link to="/meetings" className="text-sm text-slate-600 hover:text-slate-900">
-          ← Back to meetings
+          {STRINGS.meetingDetail.backLink}
         </Link>
 
-        {meetingQuery.isLoading && <p className="mt-6 text-sm text-slate-600">Loading…</p>}
+        {meetingQuery.isLoading && (
+          <p className="mt-6 text-sm text-slate-600">{STRINGS.meetingDetail.loading}</p>
+        )}
         {meetingQuery.isError && (
-          <p className="mt-6 text-sm text-red-600">Failed to load meeting.</p>
+          <p className="mt-6 text-sm text-red-600">{STRINGS.meetingDetail.errorLoadFailed}</p>
         )}
 
         {meetingQuery.data && (
@@ -135,7 +138,7 @@ function MeetingDetailPage(): JSX.Element {
 
             <section className="rounded-md border border-slate-200 bg-white p-4">
               <h2 className="mb-3 text-base font-medium text-slate-900">
-                Upload audio
+                {STRINGS.meetingDetail.uploadSectionHeading}
               </h2>
               <input
                 ref={fileRef}
@@ -151,13 +154,14 @@ function MeetingDetailPage(): JSX.Element {
                 disabled={phase === 'uploading' || phase === 'active' || phase === 'progress'}
                 className="mt-3 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:bg-slate-400"
               >
-                Upload & transcribe
+                {STRINGS.meetingDetail.uploadAndTranscribeButton}
               </button>
 
               {phase !== 'idle' && (
                 <div className="mt-4">
                   <p className="text-sm text-slate-700">
-                    Phase: <span className="font-medium">{phase}</span>
+                    {STRINGS.meetingDetail.phaseLabel}{' '}
+                    <span className="font-medium">{phase}</span>
                     {progress > 0 && <> · {progress}%</>}
                   </p>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">

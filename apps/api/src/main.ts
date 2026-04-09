@@ -83,12 +83,14 @@ import { AppModule } from './app.module'
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap')
   const server = express()
+  const isProduction = process.env.NODE_ENV === 'production'
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule,
     new ExpressAdapter(server),
     {
-      // FIXME(S2): switch to a structured logger (pino) and integrate with audit trail
-      logger: ['log', 'warn', 'error', 'debug', 'verbose']
+      logger: isProduction
+        ? ['error', 'warn', 'log']
+        : ['log', 'warn', 'error', 'debug', 'verbose']
     }
   )
 

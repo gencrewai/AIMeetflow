@@ -71,13 +71,75 @@ model Meeting {
   updatedAt   DateTime        @updatedAt @map("updated_at")
   deletedAt   DateTime?       @map("deleted_at")
 
-  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  audioAssets AudioAsset[]
+  owner              User                @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  audioAssets        AudioAsset[]
+  speakers           Speaker[]
+  transcriptVersions TranscriptVersion[]
+  transcriptSegments TranscriptSegment[]
 
   @@index([ownerId])
   @@index([deletedAt])
   @@index([ownerId, deletedAt])
   @@map("meetings")
+}
+
+enum SpeakerStatus {
+  auto
+  renamed
+  merged
+
+  @@map("speaker_status")
+}
+
+model Speaker {
+  id          String        @id @default(uuid()) @db.Uuid
+  meetingId   String        @map("meeting_id") @db.Uuid
+  label       String        @db.VarChar(50)
+  displayName String?       @map("display_name") @db.VarChar(100)
+  status      SpeakerStatus @default(auto)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  meeting  Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  segments TranscriptSegment[]
+
+  @@index([meetingId])
+  @@map("speakers")
+}
+
+model TranscriptVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  meetingId String   @map("meeting_id") @db.Uuid
+  version   Int      @default(1)
+  isCurrent Boolean  @default(true) @map("is_current")
+  editedBy  String?  @map("edited_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  meeting  Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  segments TranscriptSegment[]
+
+  @@index([meetingId])
+  @@index([meetingId, isCurrent])
+  @@map("transcript_versions")
+}
+
+model TranscriptSegment {
+  id        String   @id @default(uuid()) @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  meetingId String   @map("meeting_id") @db.Uuid
+  speakerId String?  @map("speaker_id") @db.Uuid
+  startMs   Int      @map("start_ms")
+  endMs     Int      @map("end_ms")
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  version TranscriptVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  meeting Meeting           @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  speaker Speaker?          @relation(fields: [speakerId], references: [id], onDelete: SetNull)
+
+  @@index([versionId])
+  @@index([meetingId])
+  @@map("transcript_segments")
 }
 
 model AudioAsset {

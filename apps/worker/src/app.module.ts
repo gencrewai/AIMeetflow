@@ -9,6 +9,7 @@ import { TranscribeModule } from './jobs/transcribe/transcribe.module';
 import { DiarizeModule } from './jobs/diarize/diarize.module';
 import { SummarizeModule } from './jobs/summarize/summarize.module';
 import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module';
+import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
   imports: [
@@ -40,6 +41,10 @@ import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module'
     // PII sanitizer must be available to any LLM-touching processor.
     // It is the SINGLE entry point for LLM input scrubbing in this process.
     PiiSanitizerModule,
+
+    // Prisma — global so TranscriptRepository and future repositories can inject
+    // PrismaService without re-importing PrismaModule.
+    PrismaModule,
 
     // Job processors.
     TranscribeModule,

@@ -1,13 +1,22 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import type { Job } from 'bullmq';
 import { STT_ADAPTER, type SttAdapter } from './stt.adapter';
 import type { TranscribeJobData, TranscribeJobResult } from './dto/transcribe-job.dto';
+import { TranscriptRepository } from '../../repositories/transcript.repository';
+import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
+import type { DiarizeJobData } from '../diarize/dto/diarize-job.dto';
 
 @Injectable()
 export class TranscribeService {
   private readonly logger = new Logger(TranscribeService.name);
 
-  constructor(@Inject(STT_ADAPTER) private readonly stt: SttAdapter) {}
+  constructor(
+    @Inject(STT_ADAPTER) private readonly stt: SttAdapter,
+    private readonly transcriptRepository: TranscriptRepository,
+    @InjectQueue(DIARIZE_QUEUE) private readonly diarizeQueue: Queue<DiarizeJobData>,
+  ) {}
 
   async run(data: TranscribeJobData, job?: Job): Promise<TranscribeJobResult> {
     this.logger.log(
@@ -15,11 +24,40 @@ export class TranscribeService {
     );
 
     // FIXME(S5): resolve audioAssetId → signed audio URL via AssetRepository.
+    // S6: still using stub URL; real URL resolution is a separate slice.
     const audioUrl = `asset://${data.audioAssetId}`;
 
     const sttResult = await this.stt.transcribe(audioUrl, data.language, job);
 
-    // FIXME(S5): persist transcript to DB via Prisma (TranscriptVersionRepository).
+    // Persist transcript to DB: create a new version, then batch-insert segments.
+    const version = await this.transcriptRepository.createVersion({
+      meetingId: data.meetingId,
+    });
+
+    const segmentInputs = sttResult.segments.map((seg) => ({
+      versionId: version.id,
+      meetingId: data.meetingId,
+      startMs: Math.round(seg.start * 1000),
+      endMs: Math.round(seg.end * 1000),
+      text: seg.text,
+    }));
+
+    const { count } = await this.transcriptRepository.createSegments(segmentInputs);
+    this.logger.log(
+      `transcript persisted meeting=${data.meetingId} version=${version.id} segments=${count}`,
+    );
+
+    // Enqueue diarize job with transcriptVersionId so the diarize worker can
+    // correlate speaker segments against the stored transcript.
+    await this.diarizeQueue.add('diarize', {
+      meetingId: data.meetingId,
+      audioAssetId: data.audioAssetId,
+      transcriptVersionId: version.id,
+    });
+    this.logger.log(
+      `diarize job enqueued meeting=${data.meetingId} transcriptVersion=${version.id}`,
+    );
+
     return {
       segments: sttResult.segments,
     };
