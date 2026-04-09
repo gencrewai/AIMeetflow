@@ -21,6 +21,7 @@ import { Server, WebSocket as WsWebSocket } from 'ws'
 import * as http from 'http'
 import * as jwt from 'jsonwebtoken'
 import { ConfigService } from '@nestjs/config'
+import { PrismaService } from '../../prisma/prisma.service'
 
 interface RealtimeSession {
   openaiWs: WsWebSocket
@@ -42,6 +43,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   constructor(
     private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async handleConnection(
@@ -66,8 +68,28 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
       return
     }
 
+    // ── 1b. Verify meeting ownership ─────────────────────────────────────────
+    const meeting = await this.prisma.meeting.findFirst({
+      where: { id: meetingId, ownerId: payload.sub, deletedAt: null },
+      select: { id: true },
+    })
+    if (!meeting) {
+      client.close(4003, 'forbidden')
+      return
+    }
+
+    // ── 1c. Per-user concurrent session limit ──────────────────────────────
+    const MAX_SESSIONS_PER_USER = 2
+    const userSessionCount = [...this.sessions.values()].filter(
+      (s) => s.userId === payload.sub,
+    ).length
+    if (userSessionCount >= MAX_SESSIONS_PER_USER) {
+      client.close(4029, 'too many connections')
+      return
+    }
+
     const apiKey = this.config.getOrThrow<string>('OPENAI_API_KEY')
-    this.logger.log(`openai api key prefix=${apiKey.substring(0, 20)}... length=${apiKey.length}`)
+    this.logger.log(`openai api key prefix=${apiKey.substring(0, 7)}... length=${apiKey.length}`)
 
     // ── 2. Open connection to OpenAI Realtime API ─────────────────────────────
     const openaiWs = new WsWebSocket(
@@ -83,18 +105,27 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.sessions.set(client, { openaiWs, meetingId, userId: payload.sub })
 
     openaiWs.once('open', () => {
-      this.logger.log(`openai ws open meeting=${meetingId} user=${payload.sub}`)
+      this.logger.log(`openai ws open meeting=${meetingId}`)
 
-      // ── 3. Configure server VAD so background noise is suppressed ──────────
-      // Note: output_audio_format omitted — we only need transcription, not TTS.
-      // modalities must include 'audio' for audio input to work.
-      // Minimal session.update — only enable input transcription.
-      // VAD is on by default; keep config minimal to avoid server_error.
+      // ── 3. Configure session for transcription-only mode ─────────────────
+      // modalities: ['audio', 'text'] — required for audio input to be accepted.
+      // turn_detection.create_response: false — prevent the model from auto-
+      //   generating a chat response when speech ends (transcription-only mode).
+      //   Without this, the model tries to respond after each utterance, which
+      //   triggers a server_error because we haven't set up response handling.
       const sessionUpdate = {
         type: 'session.update',
         session: {
+          modalities: ['audio', 'text'],
           input_audio_transcription: {
             model: 'whisper-1',
+          },
+          turn_detection: {
+            type: 'server_vad',
+            threshold: 0.5,
+            prefix_padding_ms: 300,
+            silence_duration_ms: 500,
+            create_response: false,
           },
         },
       }
@@ -139,7 +170,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
     openaiWs.on('error', (err) => {
       this.logger.error(`openai ws error meeting=${meetingId}: ${err.message}`)
-      client.close(1011, 'upstream error')
+      if (client.readyState === WsWebSocket.OPEN) client.close(1011, 'upstream error')
     })
 
     openaiWs.on('close', (code) => {
@@ -148,16 +179,18 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     })
 
     // ── 5. Relay Browser → OpenAI ─────────────────────────────────────────────
+    // Always send as UTF-8 text frame — OpenAI Realtime API only accepts text
+    // frames (JSON). Sending a binary Buffer frame causes server_error.
     client.on('message', (data) => {
       if (openaiWs.readyState !== WsWebSocket.OPEN) return
+      const str = data.toString()
       try {
-        const str = data.toString()
         const msg = JSON.parse(str) as { type: string }
         this.logger.debug(`client→openai type=${msg.type}`)
       } catch {
-        this.logger.debug(`client→openai binary frame len=${Buffer.byteLength(data as Buffer)}`)
+        this.logger.debug(`client→openai non-JSON frame len=${str.length}`)
       }
-      openaiWs.send(data)
+      openaiWs.send(str)  // always text — never raw Buffer
     })
 
     client.on('error', (err) => {
