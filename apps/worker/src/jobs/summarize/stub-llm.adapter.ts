@@ -13,6 +13,7 @@ export class StubLlmAdapter implements LlmAdapter {
     this.logger.log(`stub LLM summarize — sanitized input length=${text.length}`);
     return {
       summary: '[stub summary — wire real LLM in S2]',
+      decisions: ['[stub decision — wire real LLM in S2]'],
       actionItems: ['[stub action item — wire real LLM in S2]'],
     };
   }

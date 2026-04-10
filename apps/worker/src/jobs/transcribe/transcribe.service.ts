@@ -7,6 +7,8 @@ import type { TranscribeJobData, TranscribeJobResult } from './dto/transcribe-jo
 import { TranscriptRepository } from '../../repositories/transcript.repository';
 import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
 import type { DiarizeJobData } from '../diarize/dto/diarize-job.dto';
+import { SUMMARIZE_QUEUE } from '../summarize/summarize.processor';
+import type { SummarizeJobData } from '../summarize/dto/summarize-job.dto';
 import { PiiSanitizerService } from '../../common/pii-sanitizer/pii-sanitizer.service';
 
 @Injectable()
@@ -17,6 +19,7 @@ export class TranscribeService {
     @Inject(STT_ADAPTER) private readonly stt: SttAdapter,
     private readonly transcriptRepository: TranscriptRepository,
     @InjectQueue(DIARIZE_QUEUE) private readonly diarizeQueue: Queue<DiarizeJobData>,
+    @InjectQueue(SUMMARIZE_QUEUE) private readonly summarizeQueue: Queue<SummarizeJobData>,
     private readonly piiSanitizer: PiiSanitizerService,
   ) {}
 
@@ -46,8 +49,8 @@ export class TranscribeService {
       `transcript persisted meeting=${data.meetingId} version=${version.id} segments=${count}`,
     );
 
-    // Enqueue diarize job with transcriptVersionId so the diarize worker can
-    // correlate speaker segments against the stored transcript.
+    // Enqueue diarize job so the diarize worker can correlate speaker segments
+    // against the stored transcript.
     await this.diarizeQueue.add('diarize', {
       meetingId: data.meetingId,
       audioAssetId: data.audioAssetId,
@@ -55,6 +58,16 @@ export class TranscribeService {
     });
     this.logger.log(
       `diarize job enqueued meeting=${data.meetingId} transcriptVersion=${version.id}`,
+    );
+
+    // Enqueue summarize job so the summarize worker can generate a meeting summary
+    // from the persisted transcript. Runs in parallel with diarize.
+    await this.summarizeQueue.add('summarize', {
+      meetingId: data.meetingId,
+      transcriptVersionId: version.id,
+    });
+    this.logger.log(
+      `summarize job enqueued meeting=${data.meetingId} transcriptVersion=${version.id}`,
     );
 
     return {

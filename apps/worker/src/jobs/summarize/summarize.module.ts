@@ -3,11 +3,13 @@
 // PiiSanitizerModule (see app.module.ts).
 
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { SummarizeProcessor, SUMMARIZE_QUEUE } from './summarize.processor';
 import { SummarizeService } from './summarize.service';
 import { LLM_ADAPTER } from './llm.adapter';
 import { StubLlmAdapter } from './stub-llm.adapter';
+import { OpenAiLlmAdapter } from './openai-llm.adapter';
 
 @Module({
   imports: [
@@ -18,10 +20,22 @@ import { StubLlmAdapter } from './stub-llm.adapter';
   providers: [
     SummarizeProcessor,
     SummarizeService,
-    // FIXME(S2): swap StubLlmAdapter for the real provider via LLM_PROVIDER.
+    StubLlmAdapter,
+    OpenAiLlmAdapter,
     {
       provide: LLM_ADAPTER,
-      useClass: StubLlmAdapter,
+      inject: [ConfigService, OpenAiLlmAdapter, StubLlmAdapter],
+      useFactory: (
+        config: ConfigService,
+        openAiAdapter: OpenAiLlmAdapter,
+        stubAdapter: StubLlmAdapter,
+      ) => {
+        const provider = config.get<string>('LLM_PROVIDER') ?? 'stub';
+        if (provider === 'openai') {
+          return openAiAdapter;
+        }
+        return stubAdapter;
+      },
     },
   ],
 })
