@@ -3,8 +3,10 @@ import type {
   ListMeetingsQuery,
   LoginRequest,
   MeetingResponse,
+  MeetingSummary,
   RequestUploadUrl,
   SignupRequest,
+  SpeakerResponse,
   TokenResponse,
   UpdateMeetingRequest,
   UploadUrlResponse,
@@ -164,11 +166,17 @@ export interface TranscriptSegment {
   end_ms: number;
   text: string;
   speaker_id: string | null;
+  speaker_label: string | null;
 }
 
 export interface TranscriptResponse {
   version_id: string;
   segments: TranscriptSegment[];
+}
+
+export interface SummaryResponse {
+  data: MeetingSummary | null;
+  status: 'ready' | 'pending';
 }
 
 interface LoginResponseBody {
@@ -209,6 +217,10 @@ export const api = {
       request<void>(`meetings/${id}`, { method: 'DELETE' }),
     getTranscript: (id: string) =>
       request<TranscriptResponse | null>(`meetings/${id}/transcript`),
+    getSummary: (id: string) =>
+      request<SummaryResponse>(`meetings/${id}/summary`),
+    getSpeakers: (id: string) =>
+      request<SpeakerResponse[]>(`meetings/${id}/speakers`),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>

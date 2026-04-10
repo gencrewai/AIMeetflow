@@ -19,9 +19,10 @@ import {
   type CreateMeetingRequest,
   type ListMeetingsQuery,
   type MeetingResponse,
+  type SpeakerResponse,
   type UpdateMeetingRequest
 } from '@meetflow/shared-types'
-import { MeetingsService, type TranscriptResponse } from './meetings.service'
+import { MeetingsService, type SummaryResponse, type TranscriptResponse } from './meetings.service'
 import { ZodValidationPipe } from '../auth/dto/zod-validation.pipe'
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard'
 import { CurrentUser } from '../auth/decorators/current-user.decorator'
@@ -86,5 +87,21 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<TranscriptResponse | null> {
     return this.meetings.getTranscript(id, ownerId)
+  }
+
+  @Get(':id/summary')
+  async getSummary(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Promise<SummaryResponse> {
+    return this.meetings.getSummary(id, ownerId)
+  }
+
+  @Get(':id/speakers')
+  async getSpeakers(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Promise<SpeakerResponse[]> {
+    return this.meetings.getSpeakers(id, ownerId)
   }
 }

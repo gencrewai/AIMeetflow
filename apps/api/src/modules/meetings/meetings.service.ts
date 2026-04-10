@@ -3,21 +3,30 @@ import type {
   CreateMeetingRequest,
   ListMeetingsQuery,
   MeetingResponse,
+  MeetingSummary,
+  SpeakerResponse,
   UpdateMeetingRequest
 } from '@meetflow/shared-types'
 import { MeetingsRepository } from './meetings.repository'
 import { TranscriptsRepository } from '../transcripts/transcripts.repository'
+import { PrismaService } from '../../prisma/prisma.service'
 
 export interface TranscriptSegmentResponse {
   start_ms: number
   end_ms: number
   text: string
   speaker_id: string | null
+  speaker_label: string | null
 }
 
 export interface TranscriptResponse {
   version_id: string
   segments: TranscriptSegmentResponse[]
+}
+
+export interface SummaryResponse {
+  data: MeetingSummary | null
+  status: 'ready' | 'pending'
 }
 
 /**
@@ -36,6 +45,7 @@ export class MeetingsService {
   constructor(
     private readonly repo: MeetingsRepository,
     private readonly transcripts: TranscriptsRepository,
+    private readonly prisma: PrismaService,
   ) {}
 
   async create(ownerId: string, input: CreateMeetingRequest): Promise<MeetingResponse> {
@@ -82,6 +92,54 @@ export class MeetingsService {
     }
   }
 
+  async getSummary(meetingId: string, ownerId: string): Promise<SummaryResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const row = await this.prisma.meetingSummary.findFirst({
+      where: { meetingId },
+      orderBy: { createdAt: 'desc' }
+    })
+
+    if (!row) {
+      return { data: null, status: 'pending' }
+    }
+
+    return {
+      data: {
+        id: row.id,
+        meeting_id: row.meetingId,
+        transcript_version_id: row.transcriptVersionId,
+        summary: row.summary,
+        decisions: row.decisions,
+        action_items: row.actionItems,
+        is_outdated: row.isOutdated,
+        created_at: row.createdAt.toISOString(),
+        updated_at: row.updatedAt.toISOString(),
+      },
+      status: 'ready',
+    }
+  }
+
+  async getSpeakers(meetingId: string, ownerId: string): Promise<SpeakerResponse[]> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const rows = await this.prisma.speaker.findMany({
+      where: { meetingId },
+      orderBy: { createdAt: 'asc' }
+    })
+
+    return rows.map((r) => ({
+      id: r.id,
+      meeting_id: r.meetingId,
+      label: r.label,
+      display_name: r.displayName ?? null,
+      status: r.status,
+      created_at: r.createdAt.toISOString(),
+    }))
+  }
+
   async getTranscript(meetingId: string, ownerId: string): Promise<TranscriptResponse | null> {
     // Ownership check first
     const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
@@ -96,7 +154,8 @@ export class MeetingsService {
         start_ms: s.startMs,
         end_ms: s.endMs,
         text: s.text,
-        speaker_id: s.speakerId,
+        speaker_id: s.speakerId ?? null,
+        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
       })),
     }
   }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '../../prisma/prisma.service'
-import type { TranscriptVersion, TranscriptSegment, Prisma } from '@prisma/client'
+import type { TranscriptVersion, TranscriptSegment, Speaker, Prisma } from '@prisma/client'
 
 export interface CreateVersionInput {
   meetingId: string
@@ -72,16 +72,17 @@ export class TranscriptsRepository {
 
   /**
    * Retrieve the current (latest) transcript version for a meeting,
-   * including all segments ordered by start time.
+   * including all segments ordered by start time with their associated speaker.
    */
   async findCurrentVersion(
     meetingId: string
-  ): Promise<(TranscriptVersion & { segments: TranscriptSegment[] }) | null> {
+  ): Promise<(TranscriptVersion & { segments: (TranscriptSegment & { speaker: Speaker | null })[] }) | null> {
     return this.prisma.transcriptVersion.findFirst({
       where: { meetingId, isCurrent: true },
       include: {
         segments: {
-          orderBy: { startMs: 'asc' }
+          orderBy: { startMs: 'asc' },
+          include: { speaker: true }
         }
       }
     })
