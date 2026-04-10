@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AudioMime, MeetingLanguage, MeetingResponse } from '@meetflow/shared-types';
+import type { AudioMime, MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow/shared-types';
 import { api, ApiError, getAccessToken, getApiBase, type TranscriptSegment } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { AppLayout } from '../components/AppLayout';
@@ -58,6 +58,137 @@ function guessMime(file: File): AudioMime {
   if (t === 'audio/mp3') return 'audio/mp3';
   if (t === 'audio/m4a' || t === 'audio/x-m4a') return 'audio/x-m4a';
   return 'audio/webm';
+}
+
+// ─── speaker badge ───────────────────────────────────────────────────────────
+const SPEAKER_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4'] as const;
+
+function speakerColor(label: string | null): string {
+  if (!label) return 'var(--text-muted)';
+  // derive index from label characters for stable colour assignment
+  let n = 0;
+  for (let i = 0; i < label.length; i++) n += label.charCodeAt(i);
+  return SPEAKER_COLORS[n % SPEAKER_COLORS.length];
+}
+
+function SpeakerBadge({ label }: { label: string }): JSX.Element {
+  const color = speakerColor(label);
+  return (
+    <span
+      className="flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+      style={{ background: `${color}22`, color, border: `1px solid ${color}44` }}
+    >
+      {label}
+    </span>
+  );
+}
+
+// ─── meeting summary section ──────────────────────────────────────────────────
+function SummarySection({ summary }: { summary: MeetingSummary }): JSX.Element {
+  const [open, setOpen] = useState(true);
+
+  return (
+    <section
+      className="rounded-xl"
+      style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
+    >
+      {/* header */}
+      <div
+        className="flex cursor-pointer items-center justify-between px-5 py-3.5"
+        onClick={() => setOpen((v) => !v)}
+        role="button"
+        aria-expanded={open}
+      >
+        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+          회의록
+        </span>
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          aria-hidden="true"
+          className="transition-transform"
+          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', color: 'var(--text-muted)' }}
+        >
+          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
+
+      {open && (
+        <div style={{ borderTop: '1px solid var(--main-border)' }}>
+          {/* outdated warning */}
+          {summary.is_outdated && (
+            <div
+              className="flex items-center gap-2 px-5 py-2.5 text-xs"
+              style={{
+                background: 'rgba(245,158,11,0.08)',
+                borderBottom: '1px solid rgba(245,158,11,0.2)',
+                color: '#f59e0b',
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 1.5L14.5 13H1.5L8 1.5z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+                <path d="M8 6v3.5M8 11.5h.01" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+              </svg>
+              전사가 수정되어 회의록이 최신이 아닐 수 있습니다
+            </div>
+          )}
+
+          <div className="space-y-5 px-5 py-4">
+            {/* summary */}
+            <div>
+              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                <span>📝</span> 요약
+              </p>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                {summary.summary}
+              </p>
+            </div>
+
+            {/* decisions */}
+            {summary.decisions.length > 0 && (
+              <div>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <span>✅</span> 결정사항
+                </p>
+                <ul className="space-y-1">
+                  {summary.decisions.map((d, i) => (
+                    <li key={i} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                      <span className="mt-1 flex-shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>•</span>
+                      <span>{d}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* action items */}
+            {summary.action_items.length > 0 && (
+              <div>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <span>🎯</span> 액션아이템
+                </p>
+                <ul className="space-y-1.5">
+                  {summary.action_items.map((item, i) => (
+                    <li key={i} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                      <span
+                        className="mt-0.5 flex-shrink-0 rounded border text-[10px] px-0.5"
+                        style={{ borderColor: 'var(--main-border)', color: 'var(--text-muted)' }}
+                      >
+                        ☐
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
 }
 
 // ─── icons ───────────────────────────────────────────────────────────────────
@@ -194,6 +325,15 @@ function MeetingDetailPage(): JSX.Element {
     queryKey: ['meeting', meetingId],
     queryFn: () => api.meetings.get(meetingId!),
     enabled: !!meetingId,
+  });
+
+  const summaryQuery = useQuery({
+    queryKey: ['meeting-summary', meetingId],
+    queryFn: () => api.meetings.getSummary(meetingId!),
+    enabled: !!meetingId && meetingQuery.data?.status === 'ready',
+    refetchInterval: (query) => {
+      return query.state.data?.data == null ? 5000 : false;
+    },
   });
 
   // sync language from meeting data on first load
@@ -617,22 +757,56 @@ function MeetingDetailPage(): JSX.Element {
                   </span>
                 </div>
                 <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                  {transcript.map((seg, idx) => (
-                    <div key={idx} className="flex gap-3">
-                      <span
-                        className="flex-shrink-0 text-[10px] tabular-nums pt-0.5"
-                        style={{ color: 'var(--text-muted)', minWidth: '44px' }}
-                      >
-                        {formatMs(seg.start_ms)}
-                      </span>
-                      <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                        {seg.text}
-                      </p>
-                    </div>
-                  ))}
+                  {transcript.map((seg, idx) => {
+                    const prevSeg = idx > 0 ? transcript[idx - 1] : null;
+                    const showBadge =
+                      !!seg.speaker_label &&
+                      seg.speaker_label !== prevSeg?.speaker_label;
+                    return (
+                      <div key={idx} className="flex gap-3">
+                        <span
+                          className="flex-shrink-0 text-[10px] tabular-nums pt-0.5"
+                          style={{ color: 'var(--text-muted)', minWidth: '44px' }}
+                        >
+                          {formatMs(seg.start_ms)}
+                        </span>
+                        <div className="flex flex-1 flex-col gap-1">
+                          {showBadge && <SpeakerBadge label={seg.speaker_label!} />}
+                          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
+                            {seg.text}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </section>
             )}
+
+            {/* Meeting summary section */}
+            {meeting?.status === 'ready' && (() => {
+              const summaryData = summaryQuery.data?.data;
+              if (summaryData) {
+                return <SummarySection summary={summaryData} />;
+              }
+              if (summaryQuery.isLoading || summaryQuery.data?.data === null) {
+                return (
+                  <section
+                    className="flex items-center gap-3 rounded-xl p-5"
+                    style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
+                  >
+                    <svg className="animate-spin flex-shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
+                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                    </svg>
+                    <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                      회의록 생성 중...
+                    </span>
+                  </section>
+                );
+              }
+              return null;
+            })()}
           </div>
         </div>
       </div>
