@@ -7,6 +7,7 @@ import MeetingDetailPage from './pages/MeetingDetailPage';
 import RequireAuth from './components/RequireAuth';
 
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const SharedMeetingPage = lazy(() => import('./pages/SharedMeetingPage'));
 
 function App(): JSX.Element {
   return (
@@ -38,6 +39,7 @@ function App(): JSX.Element {
             </RequireAuth>
           }
         />
+        <Route path="/shared/:token" element={<SharedMeetingPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </Suspense>

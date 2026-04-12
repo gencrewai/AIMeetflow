@@ -55,7 +55,8 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   // No soft-delete on User in S2 — GDPR erasure is FIXME(G005)
-  meetings Meeting[]
+  meetings   Meeting[]
+  shareLinks ShareLink[]
 
   @@map("users")
 }
@@ -77,6 +78,7 @@ model Meeting {
   transcriptVersions TranscriptVersion[]
   transcriptSegments TranscriptSegment[]
   summaries          MeetingSummary[]
+  shareLinks         ShareLink[]
 
   @@index([ownerId])
   @@index([deletedAt])
@@ -164,6 +166,32 @@ model MeetingSummary {
   @@index([meetingId])
   @@index([transcriptVersionId])
   @@map("meeting_summaries")
+}
+
+enum SharePermission {
+  view
+  comment
+
+  @@map("share_permission")
+}
+
+model ShareLink {
+  id         String          @id @default(uuid()) @db.Uuid
+  meetingId  String          @map("meeting_id") @db.Uuid
+  token      String          @unique @default(uuid())
+  permission SharePermission @default(view)
+  expiresAt  DateTime?       @map("expires_at")
+  revokedAt  DateTime?       @map("revoked_at")
+  createdBy  String          @map("created_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  creator User    @relation(fields: [createdBy], references: [id])
+
+  @@index([meetingId])
+  @@index([token])
+  @@index([createdBy])
+  @@map("share_links")
 }
 
 model AudioAsset {

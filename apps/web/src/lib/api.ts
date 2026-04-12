@@ -5,6 +5,8 @@ import type {
   MeetingResponse,
   MeetingSummary,
   RequestUploadUrl,
+  ShareLinkResponse,
+  SharedMeetingResponse,
   SignupRequest,
   SpeakerResponse,
   TokenResponse,
@@ -233,6 +235,16 @@ export const api = {
     getProfile: () => request<UserProfileResponse>('users/me'),
     updateProfile: (body: UpdateProfileRequest) =>
       request<UserProfileResponse>('users/me', { method: 'PATCH', body }),
+  },
+  shares: {
+    create: (meetingId: string, body?: { permission?: string; expires_in_days?: number }) =>
+      request<ShareLinkResponse>(`meetings/${meetingId}/shares`, { method: 'POST', body: body ?? {} }),
+    list: (meetingId: string) =>
+      request<ShareLinkResponse[]>(`meetings/${meetingId}/shares`),
+    revoke: (id: string) =>
+      request<void>(`shares/${id}`, { method: 'DELETE' }),
+    getShared: (token: string) =>
+      request<SharedMeetingResponse>(`shared/${token}`),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>

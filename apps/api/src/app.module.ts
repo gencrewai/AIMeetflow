@@ -16,6 +16,7 @@ import { AudioModule } from './modules/audio/audio.module'
 import { RealtimeModule } from './modules/audio/realtime.module'
 import { TranscriptsModule } from './modules/transcripts/transcripts.module'
 import { UsersModule } from './modules/users/users.module'
+import { SharesModule } from './modules/shares/shares.module'
 
 @Module({
   imports: [
@@ -70,7 +71,8 @@ import { UsersModule } from './modules/users/users.module'
     AudioModule,
     RealtimeModule,
     TranscriptsModule,
-    UsersModule
+    UsersModule,
+    SharesModule,
   ],
   providers: [
     // Apply ThrottlerGuard globally — all routes are rate-limited by default.

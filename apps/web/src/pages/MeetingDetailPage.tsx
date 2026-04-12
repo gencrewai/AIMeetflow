@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AudioMime, MeetingLanguage, MeetingResponse, MeetingSummary, SpeakerResponse } from '@meetflow/shared-types';
+import type { AudioMime, MeetingLanguage, MeetingResponse, MeetingSummary, ShareLinkResponse, SpeakerResponse } from '@meetflow/shared-types';
 import { api, ApiError, getAccessToken, getApiBase, type TranscriptSegment } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { useActionItemState } from '../hooks/useActionItemState';
@@ -559,6 +559,257 @@ function SegmentText({
   );
 }
 
+// ─── share icon ──────────────────────────────────────────────────────────────
+function ShareIcon({ size = 16 }: { size?: number }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="18" cy="19" r="3" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+// ─── share modal ────────────────────────────────────────────────────────────
+function ShareModal({
+  meetingId,
+  open,
+  onClose,
+}: {
+  meetingId: string;
+  open: boolean;
+  onClose: () => void;
+}): JSX.Element | null {
+  const queryClient = useQueryClient();
+  const [permission, setPermission] = useState<'view' | 'comment'>('view');
+  const [expiry, setExpiry] = useState<number | undefined>(7);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const linksQuery = useQuery({
+    queryKey: ['share-links', meetingId],
+    queryFn: () => api.shares.list(meetingId),
+    enabled: open,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      api.shares.create(meetingId, {
+        permission,
+        expires_in_days: expiry,
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['share-links', meetingId] });
+    },
+  });
+
+  const revokeMutation = useMutation({
+    mutationFn: (id: string) => api.shares.revoke(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['share-links', meetingId] });
+    },
+  });
+
+  const handleCopy = (link: ShareLinkResponse): void => {
+    void navigator.clipboard.writeText(link.url).then(() => {
+      setCopiedId(link.id);
+      setTimeout(() => setCopiedId(null), 2000);
+    });
+  };
+
+  if (!open) return null;
+
+  const links = linksQuery.data ?? [];
+  const activeLinks = links.filter((l) => !l.revoked_at);
+
+  return (
+    <div
+      style={{
+        position: 'fixed', inset: 0, zIndex: 1000,
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'rgba(0,0,0,0.5)',
+      }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="공유 링크 관리"
+    >
+      <div style={{
+        background: 'var(--e1)', borderRadius: '12px',
+        boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
+        width: '460px', maxHeight: '80vh', overflow: 'auto',
+        padding: '24px',
+      }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <h2 style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+            공유 링크 관리
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{
+              background: 'none', border: 'none', cursor: 'pointer',
+              color: 'var(--text-muted)', padding: '4px',
+            }}
+            aria-label="닫기"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+
+        {/* Create new link */}
+        <div style={{
+          background: 'var(--e2)', borderRadius: '8px', padding: '16px',
+          marginBottom: '16px',
+        }}>
+          <p style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '12px' }}>
+            새 링크 생성
+          </p>
+          <div style={{ display: 'flex', gap: '12px', marginBottom: '12px' }}>
+            <div style={{ flex: 1 }}>
+              <label style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                권한
+              </label>
+              <select
+                value={permission}
+                onChange={(e) => setPermission(e.target.value as 'view' | 'comment')}
+                style={{
+                  width: '100%', padding: '6px 8px', borderRadius: '6px',
+                  border: '1px solid var(--border-subtle, var(--main-border))',
+                  background: 'var(--e1)', color: 'var(--text-primary)',
+                  fontSize: '13px', fontFamily: 'inherit',
+                }}
+              >
+                <option value="view">보기 전용</option>
+                <option value="comment">댓글 허용</option>
+              </select>
+            </div>
+            <div style={{ flex: 1 }}>
+              <label style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>
+                만료
+              </label>
+              <select
+                value={expiry ?? 0}
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setExpiry(v === 0 ? undefined : v);
+                }}
+                style={{
+                  width: '100%', padding: '6px 8px', borderRadius: '6px',
+                  border: '1px solid var(--border-subtle, var(--main-border))',
+                  background: 'var(--e1)', color: 'var(--text-primary)',
+                  fontSize: '13px', fontFamily: 'inherit',
+                }}
+              >
+                <option value={7}>7일</option>
+                <option value={30}>30일</option>
+                <option value={90}>90일</option>
+                <option value={0}>무제한</option>
+              </select>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => createMutation.mutate()}
+            disabled={createMutation.isPending}
+            style={{
+              width: '100%', padding: '8px', borderRadius: '6px',
+              background: 'var(--accent)', color: '#fff',
+              border: 'none', fontSize: '13px', fontWeight: 500,
+              cursor: createMutation.isPending ? 'not-allowed' : 'pointer',
+              opacity: createMutation.isPending ? 0.6 : 1,
+              fontFamily: 'inherit',
+              transition: 'opacity 0.15s',
+            }}
+          >
+            {createMutation.isPending ? '생성 중...' : '링크 생성'}
+          </button>
+        </div>
+
+        {/* Active links list */}
+        {activeLinks.length > 0 && (
+          <div>
+            <p style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '8px' }}>
+              활성 링크 ({activeLinks.length})
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '8px' }}>
+              {activeLinks.map((link) => {
+                const isExpired = link.expires_at && new Date(link.expires_at) < new Date();
+                return (
+                  <div
+                    key={link.id}
+                    style={{
+                      display: 'flex', alignItems: 'center', gap: '8px',
+                      padding: '10px 12px', borderRadius: '8px',
+                      background: 'var(--e2)',
+                      opacity: isExpired ? 0.5 : 1,
+                    }}
+                  >
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{
+                        fontSize: '12px', color: 'var(--text-primary)',
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const,
+                      }}>
+                        {link.url}
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        {link.permission === 'view' ? '보기' : '댓글'}
+                        {link.expires_at && (
+                          <span>
+                            {' / '}
+                            {isExpired ? '만료됨' : `${new Date(link.expires_at).toLocaleDateString('ko-KR')} 까지`}
+                          </span>
+                        )}
+                        {!link.expires_at && ' / 무제한'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(link)}
+                      style={{
+                        flexShrink: 0, padding: '4px 10px', borderRadius: '4px',
+                        border: '1px solid var(--border-subtle, var(--main-border))',
+                        background: 'var(--e1)', color: 'var(--text-secondary)',
+                        fontSize: '11px', cursor: 'pointer', fontFamily: 'inherit',
+                        transition: 'background 0.15s',
+                      }}
+                    >
+                      {copiedId === link.id ? '복사됨' : '복사'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => revokeMutation.mutate(link.id)}
+                      disabled={revokeMutation.isPending}
+                      style={{
+                        flexShrink: 0, padding: '4px 10px', borderRadius: '4px',
+                        border: 'none',
+                        background: 'var(--red-subtle)', color: 'var(--red)',
+                        fontSize: '11px', cursor: 'pointer', fontFamily: 'inherit',
+                        transition: 'background 0.15s',
+                      }}
+                    >
+                      철회
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {activeLinks.length === 0 && !linksQuery.isLoading && (
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', textAlign: 'center' as const, padding: '12px 0' }}>
+            활성 공유 링크가 없습니다
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ExportSideCard({ onCopy, onDownload }: { onCopy: () => void; onDownload: () => void }): JSX.Element {
   const [copied, setCopied] = useState(false);
   const btnStyle: React.CSSProperties = {
@@ -639,6 +890,7 @@ function MeetingDetailPage(): JSX.Element {
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>('transcript');
   const [editableTitle, setEditableTitle] = useState('');
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   // realtime transcription
   const rt = useRealtimeTranscription();
@@ -850,7 +1102,30 @@ function MeetingDetailPage(): JSX.Element {
                 <StatePill status={meeting.status} />
               </span>
             )}
-            <div style={{ marginLeft: 'auto' }}>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                onClick={() => setShareModalOpen(true)}
+                style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                  padding: '4px 10px', borderRadius: '6px',
+                  border: '1px solid var(--border-subtle, var(--main-border))',
+                  background: 'var(--e2)', color: 'var(--text-secondary)',
+                  fontSize: '11.5px', fontWeight: 500, cursor: 'pointer',
+                  fontFamily: 'inherit', transition: 'background 0.15s, color 0.15s',
+                }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLElement).style.background = 'var(--e3)';
+                  (e.currentTarget as HTMLElement).style.color = 'var(--text-primary)';
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLElement).style.background = 'var(--e2)';
+                  (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)';
+                }}
+              >
+                <ShareIcon size={13} />
+                공유
+              </button>
               <LangToggle value={language} onChange={handleLangChange} />
             </div>
           </div>
@@ -1349,6 +1624,15 @@ function MeetingDetailPage(): JSX.Element {
           </div>
         </div>
       </div>
+
+      {/* Share modal */}
+      {meetingId && (
+        <ShareModal
+          meetingId={meetingId}
+          open={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+        />
+      )}
     </AppLayout>
   );
 }
