@@ -14,10 +14,12 @@ import {
 } from '@nestjs/common'
 import {
   CreateMeetingRequestSchema,
+  EditTranscriptRequestSchema,
   ListMeetingsQuerySchema,
   UpdateMeetingRequestSchema,
   UpdateSpeakerRequestSchema,
   type CreateMeetingRequest,
+  type EditTranscriptRequest,
   type ListMeetingsQuery,
   type MeetingResponse,
   type SpeakerResponse,
@@ -81,6 +83,17 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<void> {
     await this.meetings.softDelete(id, ownerId)
+  }
+
+  // NOTE: parameter-level pipe on @Body — per FAIL-002, method-level @UsePipes
+  // would also validate @CurrentUser('id') which is a plain string, not an object.
+  @Patch(':id/transcript')
+  async editTranscript(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(new ZodValidationPipe(EditTranscriptRequestSchema)) body: EditTranscriptRequest,
+  ): Promise<TranscriptResponse> {
+    return this.meetings.editTranscript(id, ownerId, body.segments)
   }
 
   @Get(':id/transcript')

@@ -34,3 +34,14 @@ export const SpeakerSchema = z.object({
   status: SpeakerStatusSchema
 })
 export type Speaker = z.infer<typeof SpeakerSchema>
+
+export const EditTranscriptSegmentSchema = z.object({
+  id: z.string().uuid(),
+  text: z.string().min(1).max(5000).trim(),
+})
+export type EditTranscriptSegment = z.infer<typeof EditTranscriptSegmentSchema>
+
+export const EditTranscriptRequestSchema = z.object({
+  segments: z.array(EditTranscriptSegmentSchema).min(1),
+})
+export type EditTranscriptRequest = z.infer<typeof EditTranscriptRequestSchema>

@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common'
 import type {
   CreateMeetingRequest,
+  EditTranscriptSegment,
   ListMeetingsQuery,
   MeetingResponse,
   MeetingSummary,
@@ -167,6 +168,100 @@ export class MeetingsService {
       display_name: updated.displayName ?? null,
       status: updated.status,
       created_at: updated.createdAt.toISOString(),
+    }
+  }
+
+  /**
+   * Edit transcript segments — creates a new version with the updated text.
+   *
+   * Flow:
+   * 1. Ownership check
+   * 2. Find current transcript version
+   * 3. Create new version (version = current + 1, editedBy = ownerId)
+   * 4. Copy all segments from current version, replacing text for matched IDs
+   * 5. Mark existing MeetingSummary as outdated
+   * 6. Return new version's segments
+   *
+   * All within a Prisma transaction for consistency.
+   */
+  async editTranscript(
+    meetingId: string,
+    ownerId: string,
+    edits: EditTranscriptSegment[],
+  ): Promise<TranscriptResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const currentVersion = await this.transcripts.findCurrentVersion(meetingId)
+    if (!currentVersion) {
+      throw new BadRequestException('no transcript version exists for this meeting')
+    }
+
+    // Build a map of segment edits for O(1) lookup
+    const editMap = new Map(edits.map((e) => [e.id, e.text]))
+
+    // Validate that all requested segment IDs exist in the current version
+    const currentSegmentIds = new Set(currentVersion.segments.map((s) => s.id))
+    for (const edit of edits) {
+      if (!currentSegmentIds.has(edit.id)) {
+        throw new BadRequestException(`segment not found in current version: ${edit.id}`)
+      }
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // 1. Mark current version as not current
+      await tx.transcriptVersion.updateMany({
+        where: { meetingId, isCurrent: true },
+        data: { isCurrent: false },
+      })
+
+      // 2. Create new version
+      const newVersion = await tx.transcriptVersion.create({
+        data: {
+          meetingId,
+          version: currentVersion.version + 1,
+          isCurrent: true,
+          editedBy: ownerId,
+        },
+      })
+
+      // 3. Copy segments with text replacements
+      const newSegments = currentVersion.segments.map((seg) => ({
+        versionId: newVersion.id,
+        meetingId,
+        speakerId: seg.speakerId ?? null,
+        startMs: seg.startMs,
+        endMs: seg.endMs,
+        text: editMap.get(seg.id) ?? seg.text,
+      }))
+
+      await tx.transcriptSegment.createMany({ data: newSegments })
+
+      // 4. Mark existing summaries as outdated
+      await tx.meetingSummary.updateMany({
+        where: { meetingId, isOutdated: false },
+        data: { isOutdated: true },
+      })
+
+      // 5. Fetch the newly created segments with speaker data
+      const created = await tx.transcriptSegment.findMany({
+        where: { versionId: newVersion.id },
+        orderBy: { startMs: 'asc' },
+        include: { speaker: true },
+      })
+
+      return { versionId: newVersion.id, segments: created }
+    })
+
+    return {
+      version_id: result.versionId,
+      segments: result.segments.map((s) => ({
+        start_ms: s.startMs,
+        end_ms: s.endMs,
+        text: s.text,
+        speaker_id: s.speakerId ?? null,
+        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+      })),
     }
   }
 

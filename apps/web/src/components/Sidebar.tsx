@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CreateMeetingRequest, MeetingLanguage, MeetingResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
@@ -76,6 +76,16 @@ function TrashIcon(): JSX.Element {
     <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10"
         stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function SettingsIcon(): JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+        stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -188,10 +198,12 @@ function MeetingRow({
 // ---------- main Sidebar ----------
 export function Sidebar(): JSX.Element {
   const navigate = useNavigate();
+  const location = useLocation();
   const { id: activeMeetingId } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { logout, user } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
+  const isSettingsActive = location.pathname === '/settings';
 
   const [showForm, setShowForm] = useState(false);
   const [title, setTitle] = useState('');
@@ -380,6 +392,25 @@ export function Sidebar(): JSX.Element {
           ))}
         </ul>
       </nav>
+
+      {/* Settings link */}
+      <div className="px-2 pb-1">
+        <Link
+          to="/settings"
+          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors"
+          style={{
+            background: isSettingsActive ? 'var(--sidebar-item-active)' : 'transparent',
+            color: isSettingsActive ? 'var(--sidebar-text-active)' : 'var(--sidebar-text)',
+          }}
+          onMouseEnter={(e) => { if (!isSettingsActive) (e.currentTarget as HTMLElement).style.background = 'var(--sidebar-item-hover)'; }}
+          onMouseLeave={(e) => { if (!isSettingsActive) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+        >
+          <span style={{ color: isSettingsActive ? 'var(--accent)' : 'var(--text-muted)' }}>
+            <SettingsIcon />
+          </span>
+          설정
+        </Link>
+      </div>
 
       {/* User footer */}
       <div className="flex items-center gap-2 px-3 py-3" style={{ borderTop: '1px solid var(--sidebar-border)' }}>

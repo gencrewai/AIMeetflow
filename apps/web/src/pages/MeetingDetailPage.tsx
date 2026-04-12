@@ -451,6 +451,114 @@ function SpeakerLabel({
   );
 }
 
+// ─── segment inline edit ────────────────────────────────────────────────────
+function SegmentText({
+  segment,
+  onSave,
+  isSaving,
+}: {
+  segment: TranscriptSegment;
+  onSave: (id: string, text: string) => void;
+  isSaving: boolean;
+}): JSX.Element {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(segment.text);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => { setValue(segment.text); }, [segment.text]);
+  useEffect(() => {
+    if (editing && textareaRef.current) {
+      textareaRef.current.focus();
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px';
+    }
+  }, [editing]);
+
+  const commitEdit = (): void => {
+    setEditing(false);
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === segment.text || !segment.id) return;
+    onSave(segment.id, trimmed);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      commitEdit();
+    }
+    if (e.key === 'Escape') {
+      setValue(segment.text);
+      setEditing(false);
+    }
+  };
+
+  if (editing) {
+    return (
+      <div style={{ position: 'relative' }}>
+        <textarea
+          ref={textareaRef}
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            e.target.style.height = 'auto';
+            e.target.style.height = e.target.scrollHeight + 'px';
+          }}
+          onBlur={commitEdit}
+          onKeyDown={handleKeyDown}
+          disabled={isSaving}
+          style={{
+            fontSize: '14.5px', lineHeight: 1.75,
+            color: 'var(--text-primary)',
+            wordBreak: 'keep-all' as const,
+            background: 'var(--e2)',
+            border: '1px solid var(--accent)',
+            borderRadius: '6px',
+            padding: '6px 8px',
+            outline: 'none',
+            fontFamily: 'inherit',
+            width: '100%',
+            resize: 'none',
+            overflow: 'hidden',
+            opacity: isSaving ? 0.6 : 1,
+          }}
+        />
+        <div style={{
+          display: 'flex', gap: '6px', marginTop: '4px',
+          fontSize: '11px', color: 'var(--text-muted)',
+        }}>
+          <span>Enter: 저장</span>
+          <span>Shift+Enter: 줄바꿈</span>
+          <span>Esc: 취소</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <p
+      role="button"
+      tabIndex={0}
+      onClick={() => { if (segment.id) setEditing(true); }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && segment.id) setEditing(true); }}
+      title={segment.id ? '클릭하여 텍스트 편집' : undefined}
+      style={{
+        fontSize: '14.5px', lineHeight: 1.75,
+        color: 'var(--text-primary)',
+        wordBreak: 'keep-all' as const,
+        cursor: segment.id ? 'text' : 'default',
+        borderRadius: '4px',
+        padding: '0 2px',
+        margin: '0 -2px',
+        transition: 'background 0.1s',
+      }}
+      onMouseEnter={(e) => { if (segment.id) (e.currentTarget as HTMLElement).style.background = 'var(--e2)'; }}
+      onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+    >
+      {segment.text}
+    </p>
+  );
+}
+
 function ExportSideCard({ onCopy, onDownload }: { onCopy: () => void; onDownload: () => void }): JSX.Element {
   const [copied, setCopied] = useState(false);
   const btnStyle: React.CSSProperties = {
@@ -568,6 +676,16 @@ function MeetingDetailPage(): JSX.Element {
       void api.meetings.getTranscript(meetingId!).then((res) => {
         if (res?.segments) setTranscript(res.segments);
       });
+    },
+  });
+
+  const editTranscriptMutation = useMutation({
+    mutationFn: (segments: Array<{ id: string; text: string }>) =>
+      api.meetings.editTranscript(meetingId!, segments),
+    onSuccess: (data) => {
+      if (data?.segments) setTranscript(data.segments);
+      void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+      void queryClient.invalidateQueries({ queryKey: ['meeting-summary', meetingId] });
     },
   });
 
@@ -1168,13 +1286,13 @@ function MeetingDetailPage(): JSX.Element {
                                   }}
                                 />
                               )}
-                              <p style={{
-                                fontSize: '14.5px', lineHeight: 1.75,
-                                color: 'var(--text-primary)',
-                                wordBreak: 'keep-all' as const,
-                              }}>
-                                {seg.text}
-                              </p>
+                              <SegmentText
+                                segment={seg}
+                                isSaving={editTranscriptMutation.isPending}
+                                onSave={(id, text) => {
+                                  editTranscriptMutation.mutate([{ id, text }]);
+                                }}
+                              />
                             </div>
                           </div>
                         );

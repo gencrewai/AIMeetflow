@@ -9,7 +9,9 @@ import type {
   SpeakerResponse,
   TokenResponse,
   UpdateMeetingRequest,
+  UpdateProfileRequest,
   UploadUrlResponse,
+  UserProfileResponse,
   UserResponse,
 } from '@meetflow/shared-types';
 
@@ -162,6 +164,7 @@ interface SignupResponseBody {
 }
 
 export interface TranscriptSegment {
+  id?: string;
   start_ms: number;
   end_ms: number;
   text: string;
@@ -223,6 +226,13 @@ export const api = {
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
     updateSpeaker: (meetingId: string, speakerId: string, body: { display_name: string }) =>
       request<SpeakerResponse>(`meetings/${meetingId}/speakers/${speakerId}`, { method: 'PATCH', body }),
+    editTranscript: (meetingId: string, segments: Array<{ id: string; text: string }>) =>
+      request<TranscriptResponse>(`meetings/${meetingId}/transcript`, { method: 'PATCH', body: { segments } }),
+  },
+  users: {
+    getProfile: () => request<UserProfileResponse>('users/me'),
+    updateProfile: (body: UpdateProfileRequest) =>
+      request<UserProfileResponse>('users/me', { method: 'PATCH', body }),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>
