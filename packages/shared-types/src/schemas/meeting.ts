@@ -19,6 +19,7 @@ export const MeetingSummarySchema = z.object({
   summary: z.string(),
   decisions: z.array(z.string()),
   action_items: z.array(z.string()),
+  keywords: z.array(z.string()),
   is_outdated: z.boolean(),
   created_at: z.string(),
   updated_at: z.string(),

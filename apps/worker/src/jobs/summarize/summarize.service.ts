@@ -46,6 +46,7 @@ export class SummarizeService {
         summary: llmResult.summary,
         decisions: llmResult.decisions,
         actionItems: llmResult.actionItems,
+        keywords: llmResult.keywords,
         isOutdated: false,
       },
       create: {
@@ -54,6 +55,7 @@ export class SummarizeService {
         summary: llmResult.summary,
         decisions: llmResult.decisions,
         actionItems: llmResult.actionItems,
+        keywords: llmResult.keywords,
         isOutdated: false,
       },
     });

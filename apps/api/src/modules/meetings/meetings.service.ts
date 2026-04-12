@@ -113,6 +113,7 @@ export class MeetingsService {
         summary: row.summary,
         decisions: row.decisions,
         action_items: row.actionItems,
+        keywords: row.keywords,
         is_outdated: row.isOutdated,
         created_at: row.createdAt.toISOString(),
         updated_at: row.updatedAt.toISOString(),

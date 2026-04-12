@@ -153,6 +153,7 @@ model MeetingSummary {
   summary             String
   decisions           String[]
   actionItems         String[] @map("action_items")
+  keywords            String[] @default([])
   isOutdated          Boolean  @default(false) @map("is_outdated")
   createdAt           DateTime @default(now()) @map("created_at")
   updatedAt           DateTime @updatedAt @map("updated_at")
