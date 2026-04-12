@@ -9,6 +9,7 @@ export interface LlmSummary {
   summary: string;
   decisions: string[];
   actionItems: string[];
+  keywords: string[];
 }
 
 export interface LlmAdapter {

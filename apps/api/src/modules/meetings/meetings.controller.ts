@@ -16,11 +16,13 @@ import {
   CreateMeetingRequestSchema,
   ListMeetingsQuerySchema,
   UpdateMeetingRequestSchema,
+  UpdateSpeakerRequestSchema,
   type CreateMeetingRequest,
   type ListMeetingsQuery,
   type MeetingResponse,
   type SpeakerResponse,
-  type UpdateMeetingRequest
+  type UpdateMeetingRequest,
+  type UpdateSpeakerRequest,
 } from '@meetflow/shared-types'
 import { MeetingsService, type SummaryResponse, type TranscriptResponse } from './meetings.service'
 import { ZodValidationPipe } from '../auth/dto/zod-validation.pipe'
@@ -95,6 +97,16 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<SummaryResponse> {
     return this.meetings.getSummary(id, ownerId)
+  }
+
+  @Patch(':id/speakers/:speakerId')
+  async renameSpeaker(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Param('speakerId', new ParseUUIDPipe({ version: '4' })) speakerId: string,
+    @Body(new ZodValidationPipe(UpdateSpeakerRequestSchema)) body: UpdateSpeakerRequest,
+  ): Promise<SpeakerResponse> {
+    return this.meetings.renameSpeaker(id, speakerId, ownerId, body.display_name)
   }
 
   @Get(':id/speakers')

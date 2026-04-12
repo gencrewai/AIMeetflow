@@ -140,6 +140,35 @@ export class MeetingsService {
     }))
   }
 
+  async renameSpeaker(
+    meetingId: string,
+    speakerId: string,
+    ownerId: string,
+    displayName: string,
+  ): Promise<SpeakerResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const speaker = await this.prisma.speaker.findFirst({
+      where: { id: speakerId, meetingId },
+    })
+    if (!speaker) throw new NotFoundException(`speaker not found: ${speakerId}`)
+
+    const updated = await this.prisma.speaker.update({
+      where: { id: speakerId },
+      data: { displayName, status: 'renamed' },
+    })
+
+    return {
+      id: updated.id,
+      meeting_id: updated.meetingId,
+      label: updated.label,
+      display_name: updated.displayName ?? null,
+      status: updated.status,
+      created_at: updated.createdAt.toISOString(),
+    }
+  }
+
   async getTranscript(meetingId: string, ownerId: string): Promise<TranscriptResponse | null> {
     // Ownership check first
     const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AudioMime, MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow/shared-types';
+import type { AudioMime, MeetingLanguage, MeetingResponse, MeetingSummary, SpeakerResponse } from '@meetflow/shared-types';
 import { api, ApiError, getAccessToken, getApiBase, type TranscriptSegment } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
+import { useActionItemState } from '../hooks/useActionItemState';
+import { formatMeetingAsMarkdown, copyToClipboard, downloadAsFile } from '../utils/exportMarkdown';
 import { AppLayout } from '../components/AppLayout';
 
 // ─── types ───────────────────────────────────────────────────────────────────
@@ -17,6 +19,8 @@ type Phase =
   | 'completed'
   | 'failed';
 
+type TabId = 'transcript' | 'summary' | 'actions' | 'chat';
+
 const PHASE_LABEL: Record<Phase, string> = {
   idle: '대기',
   recording: '녹음 중',
@@ -28,13 +32,50 @@ const PHASE_LABEL: Record<Phase, string> = {
   failed: '실패',
 };
 
-const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  draft: { label: '초안', color: 'var(--text-muted)' },
-  recording: { label: '녹음 중', color: '#60a5fa' },
-  uploaded: { label: '업로드됨', color: 'var(--status-pending)' },
-  processing: { label: '처리 중', color: '#60a5fa' },
-  ready: { label: '완료', color: 'var(--status-done)' },
-  failed: { label: '실패', color: 'var(--status-failed)' },
+const STATUS_CONFIG: Record<string, { label: string; dot: string; cls: string }> = {
+  draft: { label: '초안', dot: 'var(--text-muted)', cls: 'draft' },
+  recording: { label: '녹음 중', dot: 'var(--accent)', cls: 'active' },
+  uploaded: { label: '업로드됨', dot: 'var(--amber)', cls: 'active' },
+  processing: { label: '처리 중', dot: 'var(--accent)', cls: 'active' },
+  ready: { label: '완료', dot: 'var(--green)', cls: 'ready' },
+  failed: { label: '실패', dot: 'var(--red)', cls: 'fail' },
+};
+
+const TAB_LABELS: Record<TabId, string> = {
+  transcript: '전사',
+  summary: '요약',
+  actions: '액션 아이템',
+  chat: '채팅',
+};
+
+// ─── shared styles ───────────────────────────────────────────────────────────
+const cardStyle: React.CSSProperties = {
+  background: 'var(--e1)',
+  borderRadius: 'var(--radius)',
+  boxShadow: 'var(--shadow-card)',
+  overflow: 'hidden',
+};
+
+const cardBodyStyle: React.CSSProperties = {
+  padding: '24px',
+};
+
+const cardLabelStyle: React.CSSProperties = {
+  fontSize: '11px',
+  fontWeight: 600,
+  letterSpacing: '0.06em',
+  textTransform: 'uppercase' as const,
+  color: 'var(--text-muted)',
+  marginBottom: '16px',
+};
+
+const sideTitleStyle: React.CSSProperties = {
+  fontSize: '10.5px',
+  fontWeight: 600,
+  letterSpacing: '0.06em',
+  textTransform: 'uppercase' as const,
+  color: 'var(--text-muted)',
+  marginBottom: '14px',
 };
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -60,137 +101,6 @@ function guessMime(file: File): AudioMime {
   return 'audio/webm';
 }
 
-// ─── speaker badge ───────────────────────────────────────────────────────────
-const SPEAKER_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4'] as const;
-
-function speakerColor(label: string | null): string {
-  if (!label) return 'var(--text-muted)';
-  // derive index from label characters for stable colour assignment
-  let n = 0;
-  for (let i = 0; i < label.length; i++) n += label.charCodeAt(i);
-  return SPEAKER_COLORS[n % SPEAKER_COLORS.length];
-}
-
-function SpeakerBadge({ label }: { label: string }): JSX.Element {
-  const color = speakerColor(label);
-  return (
-    <span
-      className="flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ background: `${color}22`, color, border: `1px solid ${color}44` }}
-    >
-      {label}
-    </span>
-  );
-}
-
-// ─── meeting summary section ──────────────────────────────────────────────────
-function SummarySection({ summary }: { summary: MeetingSummary }): JSX.Element {
-  const [open, setOpen] = useState(true);
-
-  return (
-    <section
-      className="rounded-xl"
-      style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-    >
-      {/* header */}
-      <div
-        className="flex cursor-pointer items-center justify-between px-5 py-3.5"
-        onClick={() => setOpen((v) => !v)}
-        role="button"
-        aria-expanded={open}
-      >
-        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          회의록
-        </span>
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className="transition-transform"
-          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', color: 'var(--text-muted)' }}
-        >
-          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
-
-      {open && (
-        <div style={{ borderTop: '1px solid var(--main-border)' }}>
-          {/* outdated warning */}
-          {summary.is_outdated && (
-            <div
-              className="flex items-center gap-2 px-5 py-2.5 text-xs"
-              style={{
-                background: 'rgba(245,158,11,0.08)',
-                borderBottom: '1px solid rgba(245,158,11,0.2)',
-                color: '#f59e0b',
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M8 1.5L14.5 13H1.5L8 1.5z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
-                <path d="M8 6v3.5M8 11.5h.01" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-              </svg>
-              전사가 수정되어 회의록이 최신이 아닐 수 있습니다
-            </div>
-          )}
-
-          <div className="space-y-5 px-5 py-4">
-            {/* summary */}
-            <div>
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                <span>📝</span> 요약
-              </p>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                {summary.summary}
-              </p>
-            </div>
-
-            {/* decisions */}
-            {summary.decisions.length > 0 && (
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  <span>✅</span> 결정사항
-                </p>
-                <ul className="space-y-1">
-                  {summary.decisions.map((d, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      <span className="mt-1 flex-shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>•</span>
-                      <span>{d}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* action items */}
-            {summary.action_items.length > 0 && (
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  <span>🎯</span> 액션아이템
-                </p>
-                <ul className="space-y-1.5">
-                  {summary.action_items.map((item, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      <span
-                        className="mt-0.5 flex-shrink-0 rounded border text-[10px] px-0.5"
-                        style={{ borderColor: 'var(--main-border)', color: 'var(--text-muted)' }}
-                      >
-                        ☐
-                      </span>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
 // ─── icons ───────────────────────────────────────────────────────────────────
 function MicIcon({ size = 20 }: { size?: number }): JSX.Element {
   return (
@@ -210,10 +120,10 @@ function UploadIcon({ size = 20 }: { size?: number }): JSX.Element {
   );
 }
 
-function StopIcon(): JSX.Element {
+function ChevronRightIcon(): JSX.Element {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" />
+    <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+      <path d="M4 2l4 4-4 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -227,19 +137,29 @@ function LangToggle({
   onChange: (l: MeetingLanguage) => void;
 }): JSX.Element {
   return (
-    <div
-      className="flex rounded-lg p-0.5 text-xs font-medium"
-      style={{ background: 'var(--main-surface-2)', border: '1px solid var(--main-border)' }}
-    >
+    <div style={{
+      display: 'flex',
+      background: 'var(--e2)',
+      borderRadius: '8px',
+      padding: '3px',
+      gap: '2px',
+    }}>
       {(['ko', 'en'] as MeetingLanguage[]).map((lang) => (
         <button
           key={lang}
           type="button"
           onClick={() => onChange(lang)}
-          className="rounded-md px-3 py-1 transition-colors"
           style={{
-            background: value === lang ? 'var(--accent)' : 'transparent',
-            color: value === lang ? '#fff' : 'var(--text-muted)',
+            border: 'none',
+            borderRadius: '6px',
+            padding: '4px 10px',
+            fontSize: '11px',
+            fontWeight: 500,
+            fontFamily: 'inherit',
+            cursor: 'pointer',
+            transition: 'background 0.1s, color 0.1s',
+            background: value === lang ? 'var(--e3)' : 'transparent',
+            color: value === lang ? 'var(--text-primary)' : 'var(--text-muted)',
           }}
         >
           {lang === 'ko' ? '한국어' : 'English'}
@@ -249,56 +169,350 @@ function LangToggle({
   );
 }
 
+// ─── state pill ──────────────────────────────────────────────────────────────
+function StatePill({ status }: { status: string }): JSX.Element {
+  const cfg = STATUS_CONFIG[status] ?? { label: status, dot: 'var(--text-muted)', cls: 'draft' };
+  const bgMap: Record<string, string> = {
+    draft: 'var(--e2)',
+    active: 'var(--accent-subtle)',
+    ready: 'var(--green-subtle)',
+    fail: 'var(--red-subtle)',
+  };
+  const colorMap: Record<string, string> = {
+    draft: 'var(--text-secondary)',
+    active: 'var(--accent)',
+    ready: 'var(--green)',
+    fail: 'var(--red)',
+  };
+  return (
+    <span style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      padding: '2px 8px',
+      borderRadius: '99px',
+      fontSize: '10.5px',
+      fontWeight: 500,
+      background: bgMap[cfg.cls] ?? 'var(--e2)',
+      color: colorMap[cfg.cls] ?? 'var(--text-secondary)',
+    }}>
+      <span style={{
+        width: '5px', height: '5px', borderRadius: '50%',
+        background: cfg.dot,
+      }} />
+      {cfg.label}
+    </span>
+  );
+}
+
 // ─── progress section ─────────────────────────────────────────────────────────
 const STEPS: Phase[] = ['uploading', 'enqueued', 'active', 'progress', 'completed'];
 
 function ProgressSection({ phase, progress }: { phase: Phase; progress: number }): JSX.Element {
   const effectiveProgress = phase === 'completed' ? 100 : progress;
   const barColor =
-    phase === 'completed' ? 'var(--status-done)' : phase === 'failed' ? 'var(--status-failed)' : 'var(--accent)';
+    phase === 'completed' ? 'var(--green)' : phase === 'failed' ? 'var(--red)' : 'var(--accent)';
   const stepIdx = STEPS.indexOf(phase);
 
   return (
-    <section
-      className="rounded-xl p-4"
-      style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-    >
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+    <div style={{ padding: '4px 0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+        <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
           {PHASE_LABEL[phase]}
         </span>
-        <span className="text-xs tabular-nums" style={{ color: barColor }}>
-          {phase === 'completed' ? '완료 ✓' : phase === 'failed' ? '실패 ✗' : `${effectiveProgress}%`}
+        <span style={{ fontSize: '12.5px', fontVariantNumeric: 'tabular-nums', color: barColor }}>
+          {phase === 'completed' ? '완료' : phase === 'failed' ? '실패' : `${effectiveProgress}%`}
         </span>
       </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--main-surface-2)' }}>
-        <div
-          className="h-full rounded-full transition-all duration-500"
-          style={{ width: `${effectiveProgress}%`, background: barColor }}
-        />
+      <div style={{
+        height: '4px', borderRadius: '99px',
+        background: 'var(--e3)', overflow: 'hidden', marginBottom: '12px',
+      }}>
+        <div style={{
+          height: '100%', borderRadius: '99px',
+          transition: 'width 0.4s ease, background 0.3s',
+          width: `${effectiveProgress}%`, background: barColor,
+        }} />
       </div>
-      <div className="mt-3 flex items-center gap-1">
+      <div style={{ display: 'flex' }}>
         {STEPS.map((step, idx) => {
           const done = idx < stepIdx || phase === 'completed';
           const current = step === phase && phase !== 'completed';
           return (
-            <div key={step} className="flex flex-1 items-center gap-1">
-              <div
-                className="flex-1 text-center text-[10px] leading-tight transition-colors"
-                style={{
-                  color: done ? 'var(--status-done)' : current ? 'var(--accent)' : 'var(--text-muted)',
-                }}
-              >
+            <div key={step} style={{ flex: 1, display: 'flex', alignItems: 'center' }}>
+              <span style={{
+                flex: 1, textAlign: 'center' as const, fontSize: '10px', fontWeight: 500,
+                color: done ? 'var(--green)' : current ? 'var(--accent)' : 'var(--text-muted)',
+              }}>
                 {PHASE_LABEL[step]}
-              </div>
+              </span>
               {idx < STEPS.length - 1 && (
-                <div className="h-px w-2 flex-shrink-0" style={{ background: done ? 'var(--status-done)' : 'var(--main-border)' }} />
+                <div style={{
+                  width: '10px', height: '1px', flexShrink: 0,
+                  background: done ? 'var(--green)' : 'var(--border-subtle, var(--main-border))',
+                }} />
               )}
             </div>
           );
         })}
       </div>
-    </section>
+    </div>
+  );
+}
+
+// ─── side cards ──────────────────────────────────────────────────────────────
+function InfoSideCard({ meeting }: { meeting: MeetingResponse }): JSX.Element {
+  const created = new Date(meeting.created_at);
+  const dateStr = created.toISOString().slice(0, 10);
+  const timeStr = created.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+
+  const rows: [string, string][] = [
+    ['날짜', dateStr],
+    ['시간', timeStr],
+    ['언어', meeting.language === 'ko' ? '한국어' : 'English'],
+  ];
+
+  return (
+    <div style={{ ...cardStyle, padding: '20px' }}>
+      <p style={sideTitleStyle}>정보</p>
+      {rows.map(([key, val]) => (
+        <div key={key} style={{
+          display: 'flex', alignItems: 'flex-start', gap: '10px',
+          marginBottom: '10px', fontSize: '13px',
+        }}>
+          <span style={{ color: 'var(--text-muted)', minWidth: '44px', flexShrink: 0, paddingTop: '1px' }}>
+            {key}
+          </span>
+          <span style={{ color: 'var(--text-secondary)', lineHeight: 1.5 }}>{val}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SummarySideCard({ summary }: { summary: MeetingSummary }): JSX.Element {
+  return (
+    <div style={{ ...cardStyle, padding: '20px' }}>
+      <p style={sideTitleStyle}>요약</p>
+      {summary.is_outdated && (
+        <div style={{
+          background: 'var(--red-subtle)', borderRadius: '8px',
+          padding: '8px 12px', marginBottom: '12px',
+          fontSize: '12px', color: 'var(--amber)',
+          display: 'flex', alignItems: 'center', gap: '6px',
+        }}>
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1.5L14.5 13H1.5L8 1.5z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+            <path d="M8 6v3.5M8 11.5h.01" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+          </svg>
+          전사가 수정되어 최신이 아닐 수 있습니다
+        </div>
+      )}
+      <p style={{
+        fontSize: '13px', lineHeight: 1.7, color: 'var(--text-secondary)',
+        wordBreak: 'keep-all' as const,
+      }}>
+        {summary.summary}
+      </p>
+      {summary.decisions.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap' as const, gap: '6px', marginTop: '12px' }}>
+          {summary.decisions.map((d, i) => (
+            <span key={i} style={{
+              padding: '3px 9px', borderRadius: '6px', fontSize: '11.5px',
+              fontWeight: 500, background: 'var(--e3)', color: 'var(--text-secondary)',
+            }}>{d}</span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActionsSideCard({ items, summaryId }: { items: string[]; summaryId?: string }): JSX.Element {
+  const { checked, toggle } = useActionItemState(summaryId, items.length);
+  return (
+    <div style={{ ...cardStyle, padding: '20px' }}>
+      <p style={sideTitleStyle}>액션 아이템</p>
+      <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '8px' }}>
+        {items.map((item, i) => (
+          <button
+            key={i}
+            type="button"
+            onClick={() => toggle(i)}
+            style={{
+              display: 'flex', alignItems: 'flex-start', gap: '10px',
+              fontSize: '13px', lineHeight: 1.5,
+              color: checked[i] ? 'var(--text-muted)' : 'var(--text-secondary)',
+              background: 'none', border: 'none', padding: 0,
+              cursor: 'pointer', textAlign: 'left' as const,
+              fontFamily: 'inherit',
+              transition: 'color 0.15s',
+            }}
+          >
+            <div style={{
+              width: '15px', height: '15px', borderRadius: '4px',
+              border: `1.5px solid ${checked[i] ? 'var(--accent)' : 'var(--border-subtle, var(--main-border))'}`,
+              background: checked[i] ? 'var(--accent)' : 'transparent',
+              flexShrink: 0, marginTop: '1px',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              transition: 'background 0.15s, border-color 0.15s',
+            }}>
+              {checked[i] && (
+                <svg width="9" height="9" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M2.5 6.5L5 9l4.5-6" stroke="#fff" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </div>
+            <span style={{
+              textDecoration: checked[i] ? 'line-through' : 'none',
+              transition: 'text-decoration 0.15s',
+            }}>{item}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── speaker inline edit ────────────────────────────────────────────────────
+function SpeakerLabel({
+  label,
+  speakerId,
+  speakers,
+  onRename,
+}: {
+  label: string;
+  speakerId: string | null;
+  speakers: SpeakerResponse[];
+  onRename: (speakerId: string, displayName: string) => void;
+}): JSX.Element {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(label);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setValue(label); }, [label]);
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  const commitEdit = (): void => {
+    setEditing(false);
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === label || !speakerId) return;
+    // Find matching speaker by id
+    const speaker = speakers.find((s) => s.id === speakerId);
+    if (speaker) {
+      onRename(speaker.id, trimmed);
+    }
+  };
+
+  if (editing) {
+    return (
+      <input
+        ref={inputRef}
+        type="text"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commitEdit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+          if (e.key === 'Escape') { setValue(label); setEditing(false); }
+        }}
+        style={{
+          fontSize: '11px', fontWeight: 600,
+          color: 'var(--accent)', marginBottom: '3px',
+          letterSpacing: '0.01em',
+          background: 'var(--e2)', border: '1px solid var(--accent)',
+          borderRadius: '4px', padding: '1px 6px',
+          outline: 'none', fontFamily: 'inherit',
+          width: '120px',
+        }}
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => { if (speakerId) setEditing(true); }}
+      title={speakerId ? '클릭하여 화자 이름 편집' : undefined}
+      style={{
+        fontSize: '11px', fontWeight: 600,
+        color: 'var(--text-secondary)', marginBottom: '3px',
+        letterSpacing: '0.01em',
+        background: 'none', border: 'none', padding: 0,
+        cursor: speakerId ? 'pointer' : 'default',
+        fontFamily: 'inherit', textAlign: 'left' as const,
+        transition: 'color 0.1s',
+      }}
+      onMouseEnter={(e) => { if (speakerId) (e.currentTarget as HTMLElement).style.color = 'var(--accent)'; }}
+      onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
+    >
+      {label}
+    </button>
+  );
+}
+
+function ExportSideCard({ onCopy, onDownload }: { onCopy: () => void; onDownload: () => void }): JSX.Element {
+  const [copied, setCopied] = useState(false);
+  const btnStyle: React.CSSProperties = {
+    flex: 1,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '5px',
+    border: 'none',
+    borderRadius: '8px',
+    height: '30px',
+    background: 'var(--e2)',
+    color: 'var(--text-secondary)',
+    fontSize: '11.5px',
+    fontWeight: 500,
+    fontFamily: 'inherit',
+    cursor: 'pointer',
+    transition: 'background 0.1s, color 0.1s',
+    whiteSpace: 'nowrap' as const,
+  };
+
+  const handleCopy = (): void => {
+    onCopy();
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div style={{ ...cardStyle, padding: '20px' }}>
+      <p style={sideTitleStyle}>내보내기</p>
+      <div style={{ display: 'flex', gap: '6px', marginTop: '2px' }}>
+        <button
+          type="button"
+          style={{ ...btnStyle, ...(copied ? { background: 'var(--green-subtle)', color: 'var(--green)' } : {}) }}
+          onClick={handleCopy}
+          onMouseEnter={(e) => { if (!copied) (e.currentTarget as HTMLElement).style.background = 'var(--e3)'; }}
+          onMouseLeave={(e) => { if (!copied) (e.currentTarget as HTMLElement).style.background = 'var(--e2)'; }}
+        >
+          <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3 12h10M8 3v7M5 7l3 3 3-3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          {copied ? '복사됨' : '복사'}
+        </button>
+        <button
+          type="button"
+          style={btnStyle}
+          onClick={onDownload}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--e3)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--e2)'; }}
+        >
+          Markdown
+        </button>
+        <button
+          type="button"
+          style={btnStyle}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--e3)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--e2)'; }}
+        >
+          PDF
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -315,8 +529,10 @@ function MeetingDetailPage(): JSX.Element {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [language, setLanguage] = useState<MeetingLanguage>('ko');
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
+  const [activeTab, setActiveTab] = useState<TabId>('transcript');
+  const [editableTitle, setEditableTitle] = useState('');
 
-  // realtime transcription (replaces MediaRecorder-based recording)
+  // realtime transcription
   const rt = useRealtimeTranscription();
 
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -336,10 +552,36 @@ function MeetingDetailPage(): JSX.Element {
     },
   });
 
-  // sync language from meeting data on first load
+  const speakersQuery = useQuery({
+    queryKey: ['meeting-speakers', meetingId],
+    queryFn: () => api.meetings.getSpeakers(meetingId!),
+    enabled: !!meetingId && meetingQuery.data?.status === 'ready',
+  });
+
+  const speakerRenameMutation = useMutation({
+    mutationFn: ({ speakerId, displayName }: { speakerId: string; displayName: string }) =>
+      api.meetings.updateSpeaker(meetingId!, speakerId, { display_name: displayName }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['meeting-speakers', meetingId] });
+      void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+      // Refetch transcript so speaker_label updates
+      void api.meetings.getTranscript(meetingId!).then((res) => {
+        if (res?.segments) setTranscript(res.segments);
+      });
+    },
+  });
+
+  const meeting = meetingQuery.data;
+  const summaryData = summaryQuery.data?.data ?? null;
+  const speakers = speakersQuery.data ?? [];
+
+  // sync language + title from meeting data on first load
   useEffect(() => {
-    if (meetingQuery.data) setLanguage(meetingQuery.data.language);
-  }, [meetingQuery.data]);
+    if (meeting) {
+      setLanguage(meeting.language);
+      setEditableTitle(meeting.title);
+    }
+  }, [meeting]);
 
   // update language on server when toggled
   const langMutation = useMutation({
@@ -347,9 +589,22 @@ function MeetingDetailPage(): JSX.Element {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] }),
   });
 
+  // title mutation
+  const titleMutation = useMutation({
+    mutationFn: (title: string) => api.meetings.update(meetingId!, { title }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] }),
+  });
+
   const handleLangChange = (lang: MeetingLanguage): void => {
     setLanguage(lang);
     langMutation.mutate(lang);
+  };
+
+  const handleTitleBlur = (): void => {
+    const trimmed = editableTitle.trim();
+    if (trimmed && trimmed !== meeting?.title) {
+      titleMutation.mutate(trimmed);
+    }
   };
 
   // SSE subscription
@@ -373,7 +628,6 @@ function MeetingDetailPage(): JSX.Element {
     source.addEventListener('completed', ((event: MessageEvent): void => {
       handle('completed')(event);
       source.close();
-      // Fetch transcript after completion
       void api.meetings.getTranscript(meetingId!).then((res) => {
         if (res?.segments) setTranscript(res.segments);
       });
@@ -395,16 +649,13 @@ function MeetingDetailPage(): JSX.Element {
       setPhase('uploading');
       setProgress(0);
       try {
-        // 1. request upload slot
         const presigned = await api.audio.requestUploadUrl({
           meeting_id: meetingId,
           content_type: contentType,
           size_bytes: blob.size,
         });
-        // 2. proxy upload through API (CORS-safe)
         await api.audio.proxyUpload(presigned.audio_asset_id, blob, contentType);
         setPhase('enqueued');
-        // 3. start transcription
         await api.audio.startTranscribe(presigned.audio_asset_id);
         setAudioId(presigned.audio_asset_id);
       } catch (err) {
@@ -449,8 +700,6 @@ function MeetingDetailPage(): JSX.Element {
   const recording = rt.recording;
   const recordingMs = rt.elapsedMs;
   const { connecting, sessionReady, volume } = rt;
-  const meeting = meetingQuery.data;
-  const statusCfg = meeting ? (STATUS_CONFIG[meeting.status] ?? { label: meeting.status, color: 'var(--text-muted)' }) : null;
 
   if (!meetingId) {
     return (
@@ -462,351 +711,523 @@ function MeetingDetailPage(): JSX.Element {
     );
   }
 
+  const dateStr = meeting ? new Date(meeting.created_at).toISOString().slice(0, 10) : '';
+
   return (
     <AppLayout>
       <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Header */}
-        <header
-          className="flex flex-shrink-0 items-center gap-3 px-6 py-4"
-          style={{ borderBottom: '1px solid var(--main-border)' }}
-        >
-          {meetingQuery.isLoading ? (
-            <div className="h-5 w-48 animate-pulse rounded" style={{ background: 'var(--main-surface-2)' }} />
-          ) : meeting ? (
-            <>
-              <h1 className="flex-1 truncate text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {meeting.title}
-              </h1>
-              <div className="flex items-center gap-2">
-                {statusCfg && (
-                  <span
-                    className="flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    style={{ background: 'var(--main-surface)', color: statusCfg.color }}
-                  >
-                    <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: statusCfg.color }} />
-                    {statusCfg.label}
-                  </span>
-                )}
-              </div>
-            </>
-          ) : meetingQuery.isError ? (
-            <span className="text-sm" style={{ color: 'var(--status-failed)' }}>미팅을 불러오지 못했습니다</span>
-          ) : null}
-        </header>
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto max-w-2xl space-y-5">
-
-            {/* Language + tab selector */}
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
-                오디오 입력
-              </h2>
+        {/* ── PAGE HEAD ── */}
+        <div style={{ padding: '28px 36px 0', flexShrink: 0 }}>
+          {/* Breadcrumb row */}
+          <div style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            fontSize: '11.5px', color: 'var(--text-muted)', width: '100%',
+          }}>
+            <span>미팅</span>
+            <ChevronRightIcon />
+            <span>{dateStr}</span>
+            {meeting && (
+              <span style={{ marginLeft: '8px' }}>
+                <StatePill status={meeting.status} />
+              </span>
+            )}
+            <div style={{ marginLeft: 'auto' }}>
               <LangToggle value={language} onChange={handleLangChange} />
             </div>
+          </div>
 
-            {/* Record button */}
-            <section
-              className="rounded-xl p-5"
-              style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
+          {/* Editable title */}
+          {meetingQuery.isLoading ? (
+            <div
+              className="animate-pulse"
+              style={{
+                height: '28px', width: '240px', borderRadius: '8px',
+                background: 'var(--e2)', marginTop: '6px',
+              }}
+            />
+          ) : meeting ? (
+            <input
+              type="text"
+              value={editableTitle}
+              onChange={(e) => setEditableTitle(e.target.value)}
+              onBlur={handleTitleBlur}
+              onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+              aria-label="회의록 제목"
+              style={{
+                fontSize: '22px', fontWeight: 600, letterSpacing: '-0.04em',
+                color: 'var(--text-primary)', background: 'transparent',
+                border: 'none', outline: 'none', fontFamily: 'inherit',
+                cursor: 'text', padding: 0, marginTop: '6px', width: '100%',
+              }}
+            />
+          ) : meetingQuery.isError ? (
+            <p style={{ color: 'var(--red)', fontSize: '14px', marginTop: '6px' }}>
+              미팅을 불러오지 못했습니다
+            </p>
+          ) : null}
+        </div>
+
+        {/* ── TAB BAR ── */}
+        <div style={{
+          display: 'flex', alignItems: 'flex-end', gap: 0,
+          padding: '20px 36px 0',
+          borderBottom: '1px solid var(--border-subtle, var(--main-border))',
+          flexShrink: 0,
+        }}>
+          {(['transcript', 'summary', 'actions', 'chat'] as TabId[]).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setActiveTab(tab)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '6px',
+                padding: '8px 14px', fontSize: '13px', fontWeight: 500,
+                color: activeTab === tab ? 'var(--text-primary)' : 'var(--text-muted)',
+                cursor: 'pointer', border: 'none', background: 'none',
+                fontFamily: 'inherit',
+                borderBottom: activeTab === tab ? '2px solid var(--accent)' : '2px solid transparent',
+                marginBottom: '-1px', whiteSpace: 'nowrap' as const,
+                transition: 'color 0.1s, border-color 0.1s',
+              }}
             >
-              <p className="mb-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-                말하는 즉시 실시간으로 전사됩니다. 배경 소음은 자동으로 무시됩니다.
-              </p>
+              {TAB_LABELS[tab]}
+            </button>
+          ))}
+        </div>
 
-              {/* Waveform bars — visible while recording */}
-              {recording && (
-                <div className="mb-4 flex items-end justify-center gap-0.5 h-10">
-                  {Array.from({ length: 32 }, (_, i) => {
-                    // Pseudo-random static multiplier per bar (0.3–1.0) for natural look
-                    const mult = 0.3 + ((i * 7 + 3) % 10) / 14;
-                    const h = Math.max(0.06, volume * mult);
-                    return (
-                      <div
-                        key={i}
-                        className="w-1 rounded-full"
+        {/* ── CONTENT SCROLL ── */}
+        <div style={{
+          flex: 1, overflowY: 'auto' as const,
+          padding: '28px 36px 40px',
+          scrollbarWidth: 'thin' as const,
+          scrollbarColor: 'var(--border-subtle, var(--main-border)) transparent',
+        }}>
+          <div
+            className="content-grid-responsive"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 300px',
+              gap: '20px',
+              maxWidth: '1080px',
+            }}
+          >
+            {/* ── LEFT COLUMN ── */}
+            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '16px' }}>
+
+              {/* Recording card */}
+              <div style={{
+                ...cardStyle,
+                boxShadow: recording
+                  ? 'var(--shadow-card), 0 0 0 1px var(--accent), 0 0 24px var(--accent-glow)'
+                  : 'var(--shadow-card)',
+                transition: 'box-shadow 0.3s ease',
+              }}>
+                <div style={cardBodyStyle}>
+                  <p style={cardLabelStyle}>오디오 입력</p>
+
+                  <p style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--text-secondary)', marginBottom: '20px' }}>
+                    말하는 즉시 실시간으로 전사됩니다. 배경 소음은 자동으로 무시됩니다.
+                  </p>
+
+                  {/* Waveform */}
+                  {recording && (
+                    <div style={{
+                      display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+                      gap: '3px', height: '48px', marginBottom: '20px',
+                    }}>
+                      {Array.from({ length: 28 }, (_, i) => {
+                        const mult = 0.3 + ((i * 7 + 3) % 10) / 14;
+                        const h = Math.max(0.06, volume * mult);
+                        return (
+                          <div
+                            key={i}
+                            style={{
+                              width: '3px', borderRadius: '99px',
+                              height: `${Math.round(h * 100)}%`,
+                              background: sessionReady ? 'var(--accent)' : 'var(--text-muted)',
+                              opacity: 0.7,
+                              transition: 'height 80ms ease-out',
+                            }}
+                          />
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Controls */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    {/* Idle: start button */}
+                    {!recording && !connecting && (
+                      <button
+                        type="button"
+                        onClick={() => { void startRecording(); }}
+                        disabled={isProcessing || phase === 'completed'}
                         style={{
-                          height: `${Math.round(h * 100)}%`,
-                          background: sessionReady ? 'var(--accent)' : 'var(--text-muted)',
-                          transition: 'height 80ms ease-out',
+                          display: 'inline-flex', alignItems: 'center', gap: '7px',
+                          border: 'none', borderRadius: '10px', height: '38px',
+                          padding: '0 18px', fontSize: '13px', fontWeight: 500,
+                          fontFamily: 'inherit', cursor: 'pointer',
+                          background: 'var(--accent)', color: '#fff',
+                          boxShadow: '0 2px 12px var(--accent-glow)',
+                          transition: 'opacity 0.12s, transform 0.08s',
+                          opacity: (isProcessing || phase === 'completed') ? 0.4 : 1,
                         }}
+                      >
+                        <MicIcon size={14} />
+                        녹음 시작
+                      </button>
+                    )}
+
+                    {/* Connecting spinner */}
+                    {connecting && (
+                      <button
+                        type="button"
+                        disabled
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '7px',
+                          border: 'none', borderRadius: '10px', height: '38px',
+                          padding: '0 18px', fontSize: '13px', fontWeight: 500,
+                          fontFamily: 'inherit',
+                          background: 'var(--accent)', color: '#fff', opacity: 0.6,
+                        }}
+                      >
+                        <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
+                          <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                        연결 중...
+                      </button>
+                    )}
+
+                    {/* Recording: stop button */}
+                    {recording && (
+                      <button
+                        type="button"
+                        onClick={stopRecording}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '7px',
+                          border: 'none', borderRadius: '10px', height: '38px',
+                          padding: '0 18px', fontSize: '13px', fontWeight: 500,
+                          fontFamily: 'inherit', cursor: 'pointer',
+                          background: 'var(--e3)', color: 'var(--red)',
+                          transition: 'opacity 0.12s',
+                        }}
+                      >
+                        <svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+                          <rect x="1.5" y="1.5" width="9" height="9" rx="2" />
+                        </svg>
+                        중지
+                      </button>
+                    )}
+
+                    {/* Timer + session status */}
+                    {recording && (
+                      <>
+                        <span style={{
+                          fontSize: '15px', fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
+                          letterSpacing: '0.02em', color: 'var(--text-primary)',
+                        }}>
+                          {formatDuration(recordingMs)}
+                        </span>
+                        <div style={{
+                          display: 'flex', alignItems: 'center', gap: '6px',
+                          fontSize: '12px', color: 'var(--green)', fontWeight: 500,
+                        }}>
+                          <span style={{
+                            width: '7px', height: '7px', borderRadius: '50%',
+                            background: 'var(--green)',
+                            animation: 'pulse-live 1.4s ease-in-out infinite',
+                          }} />
+                          전사 중
+                        </div>
+                      </>
+                    )}
+
+                    {connecting && !recording && (
+                      <span style={{
+                        fontSize: '12px', color: 'var(--amber)', fontWeight: 500,
+                      }}>
+                        세션 준비 중...
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Upload card */}
+              <div style={cardStyle}>
+                <div style={cardBodyStyle}>
+                  <p style={cardLabelStyle}>파일로 업로드</p>
+
+                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '10px' }}>
+                    {/* Drop zone */}
+                    <div
+                      onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                      onDragLeave={() => setDragOver(false)}
+                      onDrop={handleDrop}
+                      onClick={() => fileRef.current?.click()}
+                      style={{
+                        border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--border-subtle, var(--main-border))'}`,
+                        borderRadius: '12px', padding: '36px 24px',
+                        display: 'flex', flexDirection: 'column' as const,
+                        alignItems: 'center', gap: '10px', textAlign: 'center' as const,
+                        cursor: 'pointer',
+                        transition: 'background 0.15s, border-color 0.15s',
+                        background: dragOver ? 'var(--accent-subtle)' : 'transparent',
+                      }}
+                    >
+                      <div style={{
+                        width: '44px', height: '44px', borderRadius: '12px',
+                        background: dragOver ? 'var(--accent)' : 'var(--e3)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        color: dragOver ? '#fff' : 'var(--text-secondary)',
+                        transition: 'background 0.15s, color 0.15s',
+                      }}>
+                        <UploadIcon size={20} />
+                      </div>
+                      <p style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>
+                        {selectedFile ? selectedFile.name : '드래그하거나 클릭해 파일 선택'}
+                      </p>
+                      <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                        {selectedFile
+                          ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB`
+                          : 'WebM · WAV · MP3 · M4A — 최대 500MB'}
+                      </p>
+                      <input
+                        ref={fileRef}
+                        type="file"
+                        accept="audio/*"
+                        className="sr-only"
+                        onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
                       />
-                    );
-                  })}
+                    </div>
+
+                    {/* Upload button */}
+                    <button
+                      type="button"
+                      onClick={handleFileUpload}
+                      disabled={isProcessing || (!selectedFile && !fileRef.current?.files?.[0])}
+                      style={{
+                        width: '100%', display: 'inline-flex',
+                        alignItems: 'center', justifyContent: 'center', gap: '8px',
+                        border: 'none', borderRadius: '10px', height: '40px',
+                        background: 'var(--e2)', color: 'var(--text-secondary)',
+                        fontSize: '13px', fontWeight: 500, fontFamily: 'inherit',
+                        cursor: 'pointer',
+                        transition: 'background 0.12s, color 0.12s',
+                        opacity: (isProcessing || (!selectedFile && !fileRef.current?.files?.[0])) ? 0.4 : 1,
+                      }}
+                      onMouseEnter={(e) => {
+                        if (!isProcessing) (e.currentTarget as HTMLElement).style.background = 'var(--e3)';
+                      }}
+                      onMouseLeave={(e) => {
+                        (e.currentTarget as HTMLElement).style.background = 'var(--e2)';
+                      }}
+                    >
+                      {isProcessing ? (
+                        <>
+                          <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.2" />
+                            <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                          </svg>
+                          처리 중...
+                        </>
+                      ) : (
+                        <>
+                          <UploadIcon size={14} />
+                          업로드 &amp; 전사 시작
+                        </>
+                      )}
+                    </button>
+
+                    {/* Progress */}
+                    {phase !== 'idle' && phase !== 'recording' && (
+                      <ProgressSection phase={phase} progress={progress} />
+                    )}
+
+                    {/* Error */}
+                    {error && (
+                      <div style={{
+                        background: 'var(--red-subtle)', borderRadius: '12px',
+                        padding: '16px 18px', display: 'flex', gap: '10px',
+                        alignItems: 'flex-start', fontSize: '13px', lineHeight: 1.55,
+                        color: 'var(--red)',
+                      }}>
+                        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, marginTop: '1px' }} aria-hidden="true">
+                          <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.3" />
+                          <path d="M8 5v3M8 10.5h.01" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                        </svg>
+                        <span>{error}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Realtime transcript card (live during recording) */}
+              {(recording || connecting || rt.sentences.length > 0 || rt.partial) && (
+                <div style={cardStyle}>
+                  <div style={cardBodyStyle}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+                      {(recording || connecting) && (
+                        <span style={{
+                          width: '7px', height: '7px', borderRadius: '50%',
+                          background: sessionReady ? 'var(--green)' : 'var(--amber)',
+                          animation: 'pulse-live 1.4s ease-in-out infinite',
+                        }} />
+                      )}
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {connecting && !recording ? '서버 연결 중...' :
+                          recording && !sessionReady ? 'OpenAI 세션 준비 중...' :
+                          recording && sessionReady ? '실시간 전사 중' :
+                          '전사 완료'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column' as const, maxHeight: '384px', overflowY: 'auto' as const }}>
+                      {rt.sentences.map((sentence, idx) => (
+                        <div key={idx} style={{
+                          padding: '12px 0',
+                          borderBottom: idx < rt.sentences.length - 1 ? '1px solid var(--border-subtle, var(--main-border))' : 'none',
+                        }}>
+                          <p style={{ fontSize: '14.5px', lineHeight: 1.75, color: 'var(--text-primary)', wordBreak: 'keep-all' as const }}>
+                            {sentence}
+                          </p>
+                        </div>
+                      ))}
+                      {rt.partial && (
+                        <p style={{
+                          fontSize: '14px', lineHeight: 1.75, color: 'var(--text-muted)',
+                          fontStyle: 'italic', padding: '12px 0',
+                        }}>
+                          {rt.partial}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 
-              <div className="flex items-center gap-4">
-                {/* Start button */}
-                {!recording && !connecting && (
-                  <button
-                    type="button"
-                    onClick={() => { void startRecording(); }}
-                    disabled={isProcessing || phase === 'completed'}
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all disabled:opacity-40"
-                    style={{ background: 'var(--accent)', color: '#fff' }}
-                    onMouseEnter={(e) => { if (!isProcessing) (e.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent)'; }}
-                  >
-                    <MicIcon size={16} />
-                    녹음 시작
-                  </button>
-                )}
+              {/* Realtime error */}
+              {rt.error && (
+                <div style={{
+                  background: 'var(--red-subtle)', borderRadius: '12px',
+                  padding: '16px 18px', display: 'flex', gap: '10px',
+                  alignItems: 'flex-start', fontSize: '13px', lineHeight: 1.55,
+                  color: 'var(--red)',
+                }}>
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style={{ flexShrink: 0, marginTop: '1px' }} aria-hidden="true">
+                    <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.3" />
+                    <path d="M8 5v3M8 10.5h.01" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                  </svg>
+                  <span>{rt.error}</span>
+                </div>
+              )}
 
-                {/* Connecting spinner */}
-                {connecting && (
-                  <button
-                    type="button"
-                    disabled
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium opacity-70"
-                    style={{ background: 'var(--accent)', color: '#fff' }}
-                  >
-                    <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
-                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    연결 중...
-                  </button>
-                )}
-
-                {/* Stop button */}
-                {recording && (
-                  <button
-                    type="button"
-                    onClick={stopRecording}
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all"
-                    style={{ background: 'var(--status-failed)', color: '#fff' }}
-                  >
-                    <StopIcon />
-                    녹음 중지
-                  </button>
-                )}
-
-                {/* Timer + session status */}
-                {(recording || connecting) && (
-                  <div className="flex items-center gap-3">
-                    {recording && (
-                      <span className="tabular-nums text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {formatDuration(recordingMs)}
+              {/* Batch upload transcript (completed segments) */}
+              {phase === 'completed' && transcript.length > 0 && (
+                <div style={cardStyle}>
+                  <div style={cardBodyStyle}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--green)' }}>
+                        전사 완료
                       </span>
-                    )}
-                    <span
-                      className="rounded-full px-2.5 py-0.5 text-xs font-medium"
-                      style={{
-                        background: sessionReady ? 'rgba(34,197,94,0.12)' : 'rgba(234,179,8,0.12)',
-                        color: sessionReady ? '#16a34a' : '#a16207',
-                      }}
-                    >
-                      {sessionReady ? '● 전사 활성' : '○ 세션 준비 중'}
-                    </span>
+                      <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                        {`· ${transcript.length}개 세그먼트`}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column' as const }}>
+                      {transcript.map((seg, idx) => {
+                        const prevSeg = idx > 0 ? transcript[idx - 1] : null;
+                        const showSpeaker =
+                          !!seg.speaker_label &&
+                          seg.speaker_label !== prevSeg?.speaker_label;
+                        return (
+                          <div key={idx} style={{
+                            display: 'flex', gap: '16px', padding: '12px 0',
+                            borderBottom: idx < transcript.length - 1
+                              ? '1px solid var(--border-subtle, var(--main-border))'
+                              : 'none',
+                          }}>
+                            <span style={{
+                              fontSize: '10px', fontVariantNumeric: 'tabular-nums',
+                              color: 'var(--text-muted)', minWidth: '32px',
+                              paddingTop: '3px', flexShrink: 0, lineHeight: 1.75,
+                            }}>
+                              {formatMs(seg.start_ms)}
+                            </span>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              {showSpeaker && (
+                                <SpeakerLabel
+                                  label={seg.speaker_label ?? ''}
+                                  speakerId={seg.speaker_id}
+                                  speakers={speakers}
+                                  onRename={(speakerId, displayName) => {
+                                    speakerRenameMutation.mutate({ speakerId, displayName });
+                                  }}
+                                />
+                              )}
+                              <p style={{
+                                fontSize: '14.5px', lineHeight: 1.75,
+                                color: 'var(--text-primary)',
+                                wordBreak: 'keep-all' as const,
+                              }}>
+                                {seg.text}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
-              </div>
-            </section>
-
-            {/* Upload drop zone */}
-            <section>
-              <p className="mb-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                또는 파일로 업로드
-              </p>
-              <div
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={handleDrop}
-                onClick={() => fileRef.current?.click()}
-                className="flex cursor-pointer flex-col items-center gap-3 rounded-xl px-6 py-8 text-center transition-colors"
-                style={{
-                  background: dragOver ? 'var(--accent-subtle)' : 'var(--main-surface)',
-                  border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--main-border)'}`,
-                }}
-              >
-                <div
-                  className="flex h-10 w-10 items-center justify-center rounded-xl transition-colors"
-                  style={{
-                    background: dragOver ? 'var(--accent)' : 'var(--main-surface-2)',
-                    color: dragOver ? '#fff' : 'var(--accent)',
-                  }}
-                >
-                  <UploadIcon size={18} />
                 </div>
-                <div>
-                  <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {selectedFile ? selectedFile.name : '드래그하거나 클릭해 파일 선택'}
-                  </p>
-                  <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {selectedFile
-                      ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB`
-                      : 'WebM · WAV · MP3 · M4A — 최대 500MB'}
-                  </p>
-                </div>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="audio/*"
-                  className="sr-only"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleFileUpload}
-                disabled={isProcessing || (!selectedFile && !fileRef.current?.files?.[0])}
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ background: 'var(--main-surface-2)', color: 'var(--text-secondary)', border: '1px solid var(--main-border)' }}
-                onMouseEnter={(e) => { if (!isProcessing) (e.currentTarget as HTMLElement).style.background = 'var(--main-border)'; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--main-surface-2)'; }}
-              >
-                {isProcessing ? (
-                  <>
-                    <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.2" />
-                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    처리 중...
-                  </>
-                ) : (
-                  <>
-                    <UploadIcon size={14} />
-                    업로드 & 전사 시작
-                  </>
-                )}
-              </button>
-            </section>
+              )}
 
-            {/* Progress */}
-            {phase !== 'idle' && phase !== 'recording' && (
-              <ProgressSection phase={phase} progress={progress} />
-            )}
-
-            {/* Error */}
-            {error && (
-              <div
-                className="flex items-start gap-3 rounded-xl p-4"
-                style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
-                  <circle cx="8" cy="8" r="7" stroke="#ef4444" strokeWidth="1.25" />
-                  <path d="M8 5v3.5M8 11h.01" stroke="#ef4444" strokeWidth="1.25" strokeLinecap="round" />
-                </svg>
-                <p className="text-sm" style={{ color: '#ef4444' }}>{error}</p>
-              </div>
-            )}
-
-            {/* Realtime transcript (live during recording) */}
-            {(recording || connecting || rt.sentences.length > 0 || rt.partial) && (
-              <section
-                className="rounded-xl p-5"
-                style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  {(recording || connecting) && (
-                    <span
-                      className="h-2 w-2 rounded-full animate-pulse"
-                      style={{ background: sessionReady ? '#22c55e' : '#eab308' }}
-                    />
-                  )}
-                  <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {connecting && !recording ? '서버 연결 중...' :
-                      recording && !sessionReady ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...' :
-                      recording && sessionReady ? '실시간 전사 중 — 말씀해 보세요' :
-                      '전사 완료 ✓'}
-                  </span>
-                </div>
-                <div className="space-y-1 max-h-96 overflow-y-auto pr-1">
-                  {rt.sentences.map((sentence, idx) => (
-                    <p key={idx} className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      {sentence}
-                    </p>
-                  ))}
-                  {rt.partial && (
-                    <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      {rt.partial}
-                    </p>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* Realtime error */}
-            {rt.error && (
-              <div
-                className="flex items-start gap-3 rounded-xl p-4"
-                style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
-                  <circle cx="8" cy="8" r="7" stroke="#ef4444" strokeWidth="1.25" />
-                  <path d="M8 5v3.5M8 11h.01" stroke="#ef4444" strokeWidth="1.25" strokeLinecap="round" />
-                </svg>
-                <p className="text-sm" style={{ color: '#ef4444' }}>{rt.error}</p>
-              </div>
-            )}
-
-            {/* Batch upload transcript (from file upload flow) */}
-            {phase === 'completed' && transcript.length > 0 && (
-              <section
-                className="rounded-xl p-5"
-                style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="text-sm font-medium" style={{ color: 'var(--status-done)' }}>
-                    업로드 전사 완료 ✓
-                  </span>
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {`${transcript.length}개 세그먼트`}
-                  </span>
-                </div>
-                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                  {transcript.map((seg, idx) => {
-                    const prevSeg = idx > 0 ? transcript[idx - 1] : null;
-                    const showBadge =
-                      !!seg.speaker_label &&
-                      seg.speaker_label !== prevSeg?.speaker_label;
-                    return (
-                      <div key={idx} className="flex gap-3">
-                        <span
-                          className="flex-shrink-0 text-[10px] tabular-nums pt-0.5"
-                          style={{ color: 'var(--text-muted)', minWidth: '44px' }}
-                        >
-                          {formatMs(seg.start_ms)}
-                        </span>
-                        <div className="flex flex-1 flex-col gap-1">
-                          {showBadge && <SpeakerBadge label={seg.speaker_label!} />}
-                          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                            {seg.text}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* Meeting summary section */}
-            {meeting?.status === 'ready' && (() => {
-              const summaryData = summaryQuery.data?.data;
-              if (summaryData) {
-                return <SummarySection summary={summaryData} />;
-              }
-              if (summaryQuery.isLoading || summaryQuery.data?.data === null) {
-                return (
-                  <section
-                    className="flex items-center gap-3 rounded-xl p-5"
-                    style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-                  >
+              {/* Meeting summary (loading state) — shown in left column as loading indicator */}
+              {meeting?.status === 'ready' && !summaryData && (summaryQuery.isLoading || summaryQuery.data?.data === null) && (
+                <div style={cardStyle}>
+                  <div style={{ ...cardBodyStyle, display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <svg className="animate-spin flex-shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
                       <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                    <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                    <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
                       회의록 생성 중...
                     </span>
-                  </section>
-                );
-              }
-              return null;
-            })()}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ── RIGHT COLUMN ── */}
+            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '16px' }}>
+              {/* Info card */}
+              {meeting && <InfoSideCard meeting={meeting} />}
+
+              {/* Summary card */}
+              {summaryData && <SummarySideCard summary={summaryData} />}
+
+              {/* Actions card */}
+              {summaryData && summaryData.action_items.length > 0 && (
+                <ActionsSideCard items={summaryData.action_items} summaryId={summaryData.id} />
+              )}
+
+              {/* Export card */}
+              <ExportSideCard
+                onCopy={() => {
+                  if (!meeting) return;
+                  const md = formatMeetingAsMarkdown(meeting, summaryData, transcript);
+                  void copyToClipboard(md);
+                }}
+                onDownload={() => {
+                  if (!meeting) return;
+                  const md = formatMeetingAsMarkdown(meeting, summaryData, transcript);
+                  const filename = `${meeting.title.replace(/[^a-zA-Z0-9가-힣\s-]/g, '').trim() || 'meeting'}.md`;
+                  downloadAsFile(md, filename);
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

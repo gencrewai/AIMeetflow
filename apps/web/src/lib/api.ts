@@ -221,6 +221,8 @@ export const api = {
       request<SummaryResponse>(`meetings/${id}/summary`),
     getSpeakers: (id: string) =>
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
+    updateSpeaker: (meetingId: string, speakerId: string, body: { display_name: string }) =>
+      request<SpeakerResponse>(`meetings/${meetingId}/speakers/${speakerId}`, { method: 'PATCH', body }),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>

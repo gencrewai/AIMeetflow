@@ -15,6 +15,7 @@ export class StubLlmAdapter implements LlmAdapter {
       summary: '[stub summary — wire real LLM in S2]',
       decisions: ['[stub decision — wire real LLM in S2]'],
       actionItems: ['[stub action item — wire real LLM in S2]'],
+      keywords: ['[stub keyword]'],
     };
   }
 }

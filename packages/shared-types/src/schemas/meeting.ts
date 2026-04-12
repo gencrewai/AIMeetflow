@@ -25,6 +25,11 @@ export const MeetingSummarySchema = z.object({
 })
 export type MeetingSummary = z.infer<typeof MeetingSummarySchema>
 
+export const UpdateSpeakerRequestSchema = z.object({
+  display_name: z.string().min(1).max(100).trim(),
+})
+export type UpdateSpeakerRequest = z.infer<typeof UpdateSpeakerRequestSchema>
+
 export const MeetingStatusSchema = z.enum([
   'draft',
   'recording',

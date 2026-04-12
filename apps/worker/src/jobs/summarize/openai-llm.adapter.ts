@@ -13,19 +13,22 @@ const SYSTEM_PROMPT = `당신은 전문 회의록 작성 AI입니다.
 {
   "summary": "회의 전체 요약 (3-5문장)",
   "decisions": ["결정 사항 1", "결정 사항 2"],
-  "action_items": ["담당자: 액션 아이템 1", "담당자: 액션 아이템 2"]
+  "action_items": ["담당자: 액션 아이템 1", "담당자: 액션 아이템 2"],
+  "keywords": ["핵심 키워드 1", "핵심 키워드 2"]
 }
 
 규칙:
 - 반드시 한국어로 작성하세요.
 - JSON 외의 텍스트는 포함하지 마세요.
 - decisions는 회의에서 내려진 주요 결정 사항 목록입니다.
-- action_items는 후속 작업 목록으로, 가능하면 담당자를 포함하세요.`;
+- action_items는 후속 작업 목록으로, 가능하면 담당자를 포함하세요.
+- keywords는 회의 주제를 나타내는 핵심 키워드 목록입니다 (최대 10개).`;
 
 interface OpenAiJsonResponse {
   summary?: string;
   decisions?: unknown[];
   action_items?: unknown[];
+  keywords?: unknown[];
 }
 
 @Injectable()
@@ -78,6 +81,7 @@ export class OpenAiLlmAdapter implements LlmAdapter {
       summary: typeof parsed.summary === 'string' ? parsed.summary : '',
       decisions: toStringArray(parsed.decisions),
       actionItems: toStringArray(parsed.action_items),
+      keywords: toStringArray(parsed.keywords),
     };
   }
 }
