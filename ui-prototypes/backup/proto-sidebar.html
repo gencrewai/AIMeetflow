@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>meetflow — 사이드바 + Empty State 프로토타입</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root[data-theme="dark"] {
+    --sidebar-width: 240px;
+    --sidebar-bg: #0e0f14;
+    --sidebar-border: rgba(255,255,255,0.06);
+    --sidebar-text: #555d7a;
+    --sidebar-text-active: #e8eaf2;
+    --sidebar-item-hover: rgba(255,255,255,0.04);
+    --sidebar-item-active: rgba(91,124,246,0.12);
+    --main-bg: #0e0f14;
+    --main-surface: #14161f;
+    --main-surface-2: #1a1d2a;
+    --main-border: rgba(255,255,255,0.06);
+    --text-primary: #e8eaf2;
+    --text-secondary: #7b82a0;
+    --text-muted: #3e4560;
+    --accent: #5b7cf6;
+    --accent-hover: #4a6aeb;
+    --accent-subtle: rgba(91,124,246,0.10);
+    --input-bg: #0b0c12;
+    --input-border: rgba(255,255,255,0.08);
+    --status-pending: #e8a838;
+    --status-done: #3db87a;
+    --status-failed: #e05252;
+    --status-processing: #6ab0f5;
+    --scrollbar-thumb: rgba(255,255,255,0.06);
+  }
+  :root[data-theme="light"] {
+    --sidebar-width: 240px;
+    --sidebar-bg: #f7f8fc;
+    --sidebar-border: rgba(0,0,0,0.06);
+    --sidebar-text: #7b82a0;
+    --sidebar-text-active: #111520;
+    --sidebar-item-hover: rgba(0,0,0,0.04);
+    --sidebar-item-active: rgba(91,124,246,0.08);
+    --main-bg: #f0f1f7;
+    --main-surface: #ffffff;
+    --main-surface-2: #eceef5;
+    --main-border: rgba(0,0,0,0.06);
+    --text-primary: #111520;
+    --text-secondary: #5a6178;
+    --text-muted: #9ba3bb;
+    --accent: #4a6aeb;
+    --accent-hover: #3858d4;
+    --accent-subtle: rgba(74,106,235,0.07);
+    --input-bg: #ffffff;
+    --input-border: rgba(0,0,0,0.10);
+    --status-pending: #d4922e;
+    --status-done: #2ea868;
+    --status-failed: #d04040;
+    --status-processing: #4a90d9;
+    --scrollbar-thumb: rgba(0,0,0,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Geist', -apple-system, sans-serif;
+    font-feature-settings: "ss01", "cv05";
+    -webkit-font-smoothing: antialiased;
+    background: var(--main-bg);
+    color: var(--text-primary);
+    height: 100vh;
+    display: flex;
+    overflow: hidden;
+    transition: background 0.25s, color 0.25s;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    width: var(--sidebar-width);
+    min-width: var(--sidebar-width);
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--sidebar-border);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Sidebar top gradient accent */
+  .sidebar::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 120px;
+    background: radial-gradient(ellipse 100% 80% at 50% -20%, rgba(79,110,247,0.07) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .sidebar-header {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 16px 16px 14px;
+    border-bottom: 1px solid var(--sidebar-border);
+    position: relative;
+    z-index: 1;
+  }
+
+  /* 로고: 네모박스 없음, 아이콘+텍스트 wordmark */
+  .logo-mark {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1;
+  }
+
+  .logo-icon {
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+  }
+
+  .logo-text {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--sidebar-text-active);
+    letter-spacing: -0.04em;
+  }
+
+  .icon-btn {
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 5px;
+    cursor: pointer;
+    color: var(--sidebar-text);
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, color 0.15s;
+    flex-shrink: 0;
+  }
+  .icon-btn:hover {
+    background: var(--sidebar-item-hover);
+    color: var(--sidebar-text-active);
+  }
+
+  .sidebar-section { padding: 10px 10px 4px; }
+  .sidebar-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    padding: 0 6px;
+    margin-bottom: 4px;
+  }
+
+  /* 새 미팅 — 박스 없는 텍스트+아이콘 버튼 */
+  .new-meeting-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: calc(100% - 20px);
+    background: transparent;
+    border: none;
+    padding: 8px 10px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    color: var(--sidebar-text);
+    cursor: pointer;
+    transition: color 0.15s;
+    text-align: left;
+    margin: 10px 10px 4px;
+    border-radius: 7px;
+  }
+  .new-meeting-btn:hover { color: var(--sidebar-text-active); background: var(--sidebar-item-hover); }
+  .new-meeting-btn:active { transform: scale(0.98); }
+
+  .new-meeting-icon {
+    display: flex; align-items: center;
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  /* Search */
+  .search-wrap {
+    position: relative;
+    margin: 0 10px 6px;
+  }
+  .search-icon {
+    position: absolute;
+    left: 9px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 8px;
+    padding: 7px 10px 7px 29px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--sidebar-text-active);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .search-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2.5px rgba(79,110,247,0.12);
+  }
+  .search-input::placeholder { color: var(--text-muted); }
+
+  /* Meeting list */
+  .meeting-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 6px 8px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+
+  .meeting-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 8px;      /* 상하 간격 확대 */
+    border-radius: 7px;
+    cursor: pointer;
+    color: var(--sidebar-text);
+    font-size: 13px;       /* 12.5 → 13 */
+    line-height: 1.4;
+    transition: background 0.12s, color 0.12s;
+    position: relative;
+    user-select: none;
+    text-decoration: none;
+  }
+  .meeting-item:hover {
+    background: var(--sidebar-item-hover);
+    color: var(--sidebar-text-active);
+  }
+  .meeting-item.active {
+    background: var(--sidebar-item-active);
+    color: var(--sidebar-text-active);
+  }
+  /* active 표시: 좌측 보더 대신 텍스트+배경 색으로만 — 더 절제된 방식 */
+  .meeting-item.active .meeting-title {
+    color: var(--accent);
+  }
+
+  .meeting-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+
+  .status-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dot-draft { background: var(--text-muted); }
+  .dot-ready { background: var(--status-done); }
+  .dot-processing { background: var(--status-processing); animation: pulse-dot 1.4s ease-in-out infinite; }
+  .dot-failed { background: var(--status-failed); }
+  .dot-pending { background: var(--status-pending); }
+
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+
+  /* hover actions */
+  .meeting-actions {
+    display: none;
+    align-items: center;
+    gap: 1px;
+    position: absolute;
+    right: 4px;
+  }
+  .meeting-item:hover .meeting-actions { display: flex; }
+  .meeting-item:hover .status-dot { display: none; }
+
+  .action-btn {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    width: 22px; height: 22px;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: background 0.12s, color 0.12s;
+  }
+  .action-btn:hover { background: var(--main-surface-2); color: var(--text-secondary); }
+  .action-btn.danger:hover { color: var(--status-failed); }
+
+  /* Shimmer skeleton */
+  @keyframes shimmer {
+    0% { background-position: -400px 0; }
+    100% { background-position: 400px 0; }
+  }
+  .skeleton {
+    border-radius: 6px;
+    background: linear-gradient(90deg,
+      var(--sidebar-item-hover) 25%,
+      rgba(255,255,255,0.04) 50%,
+      var(--sidebar-item-hover) 75%);
+    background-size: 800px 100%;
+    animation: shimmer 1.6s infinite;
+  }
+
+  /* User footer */
+  .sidebar-footer {
+    border-top: 1px solid var(--sidebar-border);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .avatar {
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    background: var(--sidebar-item-active);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    flex-shrink: 0;
+    letter-spacing: 0.02em;
+  }
+
+  .user-name {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--sidebar-text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── Main area ── */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--main-bg);
+  }
+
+  /* Empty State */
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    padding: 2rem;
+  }
+
+  .empty-illustration {
+    position: relative;
+    width: 80px; height: 80px;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .empty-illustration-bg {
+    position: absolute;
+    inset: 0;
+    border-radius: 20px;
+    background: var(--accent-subtle);
+    border: 1px solid rgba(79,110,247,0.14);
+  }
+
+  .empty-text { text-align: center; }
+  .empty-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+  .empty-subtitle {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    max-width: 280px;
+    margin: 0 auto;
+  }
+
+  .btn-accent {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 9px;
+    padding: 9px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    box-shadow: 0 0 0 1px rgba(79,110,247,0.4), 0 2px 8px rgba(79,110,247,0.25);
+    transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+  }
+  .btn-accent:hover {
+    background: var(--accent-hover);
+    box-shadow: 0 0 0 1px rgba(79,110,247,0.5), 0 4px 14px rgba(79,110,247,0.3);
+  }
+  .btn-accent:active { transform: scale(0.96); }
+
+  /* Keyboard shortcut hint */
+  .kbd {
+    display: inline-flex;
+    align-items: center;
+    background: var(--main-surface-2);
+    border: 1px solid var(--main-border);
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    font-family: inherit;
+  }
+
+  /* State toggle buttons (demo) */
+  .demo-controls {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 100;
+  }
+  .demo-btn {
+    background: var(--main-surface);
+    border: 1px solid var(--main-border);
+    border-radius: 7px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    font-family: inherit;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.15s;
+    white-space: nowrap;
+  }
+  .demo-btn:hover { background: var(--main-surface-2); color: var(--text-primary); }
+
+  /* inline new meeting form */
+  .new-form {
+    margin: 2px 10px 6px;
+    background: var(--sidebar-item-hover);
+    border: 1px solid var(--sidebar-border);
+    border-radius: 9px;
+    padding: 10px 10px 8px;
+    display: none;
+    gap: 8px;
+    flex-direction: column;
+  }
+  .new-form.open { display: flex; }
+  .new-form input, .new-form select {
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 12px;
+    font-family: inherit;
+    color: var(--sidebar-text-active);
+    outline: none;
+    width: 100%;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .new-form input:focus, .new-form select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2.5px rgba(79,110,247,0.12);
+  }
+  .new-form-row { display: flex; gap: 6px; }
+  .btn-create {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s, transform 0.1s;
+    box-shadow: 0 0 0 1px rgba(79,110,247,0.35), 0 1px 4px rgba(79,110,247,0.2);
+  }
+  .btn-create:hover { background: var(--accent-hover); }
+  .btn-create:active { transform: scale(0.96); }
+</style>
+</head>
+<body>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <div class="logo-mark">
+      <span class="logo-icon">
+        <svg width="16" height="17" viewBox="0 0 18 20" fill="none">
+          <rect x="5.5" y="1" width="7" height="11" rx="3.5" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M1.5 9.5a7.5 7.5 0 0 0 15 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="9" y1="17" x2="9" y2="19.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="6" y1="19.5" x2="12" y2="19.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="logo-text">meetflow</span>
+    </div>
+  </div>
+
+  <!-- 새 미팅 — 텍스트 버튼, 박스 없음 -->
+  <button class="new-meeting-btn" onclick="toggleForm()">
+    <span class="new-meeting-icon">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <span>새 미팅</span>
+    <span class="kbd" style="margin-left:auto;">⌘N</span>
+  </button>
+
+  <!-- Inline form -->
+  <div class="new-form" id="new-form">
+    <input type="text" placeholder="미팅 제목 (선택)" />
+    <div class="new-form-row">
+      <select style="flex:1;">
+        <option value="ko">한국어</option>
+        <option value="en">English</option>
+      </select>
+      <button class="btn-create">생성</button>
+    </div>
+  </div>
+
+  <!-- Search -->
+  <div class="search-wrap">
+    <span class="search-icon">
+      <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
+        <circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      </svg>
+    </span>
+    <input class="search-input" type="text" placeholder="미팅 검색..." />
+  </div>
+
+  <!-- Section label -->
+  <div style="padding: 2px 16px 4px;">
+    <span class="sidebar-section-label">미팅 목록</span>
+  </div>
+
+  <!-- Meeting list (demo states) -->
+  <nav class="meeting-list" id="meeting-list">
+    <!-- Shimmer loading (shown initially) -->
+    <div id="skeleton-list">
+      <div style="display:flex;flex-direction:column;gap:4px;padding:2px 4px;">
+        <div class="skeleton" style="height:30px;"></div>
+        <div class="skeleton" style="height:30px;width:85%;"></div>
+        <div class="skeleton" style="height:30px;width:70%;"></div>
+      </div>
+    </div>
+
+    <!-- Actual list (hidden initially) -->
+    <ul id="real-list" style="display:none; list-style:none; padding:2px 0; margin:0;">
+      <li>
+        <a class="meeting-item active" href="#">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="color:var(--accent);flex-shrink:0;">
+            <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <span class="meeting-title">2026-04-10 팀 스탠드업</span>
+          <span class="status-dot dot-ready"></span>
+          <div class="meeting-actions">
+            <button class="action-btn" title="이름 변경">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H2v-3L11.5 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="action-btn danger" title="삭제">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </a>
+      </li>
+      <li>
+        <a class="meeting-item" href="#">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="color:var(--text-muted);flex-shrink:0;">
+            <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <span class="meeting-title">제품 로드맵 리뷰</span>
+          <span class="status-dot dot-processing"></span>
+          <div class="meeting-actions">
+            <button class="action-btn" title="이름 변경">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H2v-3L11.5 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="action-btn danger" title="삭제">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </a>
+      </li>
+      <li>
+        <a class="meeting-item" href="#">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="color:var(--text-muted);flex-shrink:0;">
+            <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <span class="meeting-title">고객 인터뷰 세션</span>
+          <span class="status-dot dot-draft"></span>
+          <div class="meeting-actions">
+            <button class="action-btn" title="이름 변경">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H2v-3L11.5 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="action-btn danger" title="삭제">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </a>
+      </li>
+      <li>
+        <a class="meeting-item" href="#">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="color:var(--text-muted);flex-shrink:0;">
+            <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <span class="meeting-title">투자자 데모 준비</span>
+          <span class="status-dot dot-pending"></span>
+          <div class="meeting-actions">
+            <button class="action-btn" title="이름 변경">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H2v-3L11.5 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="action-btn danger" title="삭제">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </a>
+      </li>
+      <li>
+        <a class="meeting-item" href="#">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" style="color:var(--text-muted);flex-shrink:0;">
+            <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+          </svg>
+          <span class="meeting-title">Q1 회고</span>
+          <span class="status-dot dot-failed"></span>
+          <div class="meeting-actions">
+            <button class="action-btn" title="이름 변경">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M11.5 2.5a2.121 2.121 0 0 1 3 3L5 15H2v-3L11.5 2.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="action-btn danger" title="삭제">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 10h8l1-10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </div>
+        </a>
+      </li>
+    </ul>
+
+    <!-- Empty list state -->
+    <div id="empty-list" style="display:none; text-align:center; padding: 24px 12px;">
+      <p style="font-size:12px; color:var(--text-muted);">검색 결과가 없습니다</p>
+    </div>
+  </nav>
+
+  <!-- Footer -->
+  <div class="sidebar-footer">
+    <div class="avatar">KH</div>
+    <span class="user-name">김형준</span>
+    <button class="icon-btn" title="로그아웃">
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+        <path d="M6 2H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3M11 11l3-3-3-3M14 8H6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </div>
+</aside>
+
+<!-- Main area -->
+<main class="main">
+  <!-- Empty state -->
+  <div class="empty-state" id="empty-state">
+    <div class="empty-illustration">
+      <div class="empty-illustration-bg"></div>
+      <svg width="36" height="36" viewBox="0 0 48 48" fill="none" style="position:relative;z-index:1;">
+        <!-- Mic body -->
+        <rect x="18" y="4" width="12" height="22" rx="6" fill="var(--accent)" fill-opacity="0.9"/>
+        <!-- Waveform arms -->
+        <path d="M8 22a16 16 0 0 0 32 0" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <!-- Stand -->
+        <line x1="24" y1="38" x2="24" y2="44" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+        <line x1="16" y1="44" x2="32" y2="44" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+        <!-- Waveform bars (decorative) -->
+        <rect x="6" y="20" width="2.5" height="6" rx="1.25" fill="var(--accent)" fill-opacity="0.4"/>
+        <rect x="10" y="17" width="2.5" height="12" rx="1.25" fill="var(--accent)" fill-opacity="0.5"/>
+        <rect x="36" y="17" width="2.5" height="12" rx="1.25" fill="var(--accent)" fill-opacity="0.5"/>
+        <rect x="40" y="20" width="2.5" height="6" rx="1.25" fill="var(--accent)" fill-opacity="0.4"/>
+      </svg>
+    </div>
+    <div class="empty-text">
+      <h2 class="empty-title">첫 미팅을 시작해보세요</h2>
+      <p class="empty-subtitle">회의를 녹음하거나 오디오 파일을 업로드하면<br/>자동으로 전사해드립니다</p>
+    </div>
+    <button class="btn-accent" onclick="toggleForm(); showList();">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+        <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      새 미팅 만들기
+    </button>
+    <p style="font-size:11.5px; color:var(--text-muted);">또는 사이드바에서 <span class="kbd">⌘N</span> 단축키</p>
+  </div>
+
+  <!-- "has meetings" placeholder -->
+  <div id="has-meetings" style="display:none; flex:1; flex-direction:column; overflow:hidden;">
+    <header style="padding:16px 24px; border-bottom:1px solid var(--main-border); display:flex; align-items:center; gap:12px;">
+      <h1 style="font-size:15px; font-weight:600; color:var(--text-primary); letter-spacing:-0.02em; flex:1;">2026-04-10 팀 스탠드업</h1>
+      <span style="display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px;font-size:11.5px;font-weight:500;background:rgba(16,185,129,0.09);color:var(--status-done);border:1px solid rgba(16,185,129,0.18);">
+        <span style="width:6px;height:6px;border-radius:50%;background:var(--status-done);display:inline-block;"></span>완료
+      </span>
+    </header>
+    <div style="flex:1;display:flex;align-items:center;justify-content:center;">
+      <p style="color:var(--text-muted);font-size:13px;">← 사이드바에서 미팅을 선택하세요</p>
+    </div>
+  </div>
+</main>
+
+<!-- Demo controls -->
+<div class="demo-controls">
+  <button class="demo-btn" onclick="toggleTheme()">테마 전환</button>
+  <button class="demo-btn" onclick="showSkeleton()">로딩 상태</button>
+  <button class="demo-btn" onclick="showList()">미팅 있음</button>
+  <button class="demo-btn" onclick="showEmpty()">비어있음</button>
+</div>
+
+<script>
+  let formOpen = false;
+
+  function toggleTheme() {
+    const html = document.documentElement;
+    html.setAttribute('data-theme', html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  }
+
+  function toggleForm() {
+    formOpen = !formOpen;
+    document.getElementById('new-form').className = 'new-form' + (formOpen ? ' open' : '');
+  }
+
+  function showSkeleton() {
+    document.getElementById('skeleton-list').style.display = 'block';
+    document.getElementById('real-list').style.display = 'none';
+    document.getElementById('empty-list').style.display = 'none';
+    document.getElementById('empty-state').style.display = 'flex';
+    document.getElementById('has-meetings').style.display = 'none';
+  }
+
+  function showList() {
+    document.getElementById('skeleton-list').style.display = 'none';
+    document.getElementById('real-list').style.display = 'block';
+    document.getElementById('empty-list').style.display = 'none';
+    document.getElementById('empty-state').style.display = 'none';
+    document.getElementById('has-meetings').style.display = 'flex';
+  }
+
+  function showEmpty() {
+    document.getElementById('skeleton-list').style.display = 'none';
+    document.getElementById('real-list').style.display = 'none';
+    document.getElementById('empty-list').style.display = 'block';
+    document.getElementById('empty-state').style.display = 'flex';
+    document.getElementById('has-meetings').style.display = 'none';
+  }
+
+  // Auto-transition from skeleton → real list after 1.5s
+  setTimeout(() => showList(), 1500);
+</script>
+</body>
+</html>
