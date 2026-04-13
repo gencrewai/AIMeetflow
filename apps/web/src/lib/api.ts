@@ -1,15 +1,29 @@
 import type {
+  AdminUserResponse,
+  AuditLogQuery,
+  AuditLogResponse,
   CreateMeetingRequest,
+  CreateShareLinkRequest,
+  EditTranscriptRequest,
   ListMeetingsQuery,
   LoginRequest,
   MeetingResponse,
   MeetingSummary,
+  PaginationQuery,
+  PaginationResponse,
   RequestUploadUrl,
+  SearchRequest,
+  SearchResponse,
+  ShareLinkResponse,
+  SharedMeetingResponse,
   SignupRequest,
   SpeakerResponse,
   TokenResponse,
   UpdateMeetingRequest,
+  UpdateProfileRequest,
+  UpdateUserRoleRequest,
   UploadUrlResponse,
+  UserProfileResponse,
   UserResponse,
 } from '@meetflow/shared-types';
 
@@ -221,6 +235,8 @@ export const api = {
       request<SummaryResponse>(`meetings/${id}/summary`),
     getSpeakers: (id: string) =>
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
+    editTranscript: (id: string, body: EditTranscriptRequest) =>
+      request<TranscriptResponse>(`meetings/${id}/transcript`, { method: 'PATCH', body }),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>
@@ -229,6 +245,55 @@ export const api = {
       proxyUploadToApi(`audio/${audioId}/upload`, blob, contentType),
     startTranscribe: (audioId: string) =>
       request<{ jobId: string }>(`audio/${audioId}/transcribe`, { method: 'POST' }),
+  },
+  users: {
+    getProfile: () =>
+      request<UserProfileResponse>('users/me'),
+    updateProfile: (body: UpdateProfileRequest) =>
+      request<UserProfileResponse>('users/me', { method: 'PATCH', body }),
+  },
+  shares: {
+    create: (meetingId: string, body: CreateShareLinkRequest) =>
+      request<ShareLinkResponse>(`meetings/${meetingId}/shares`, { method: 'POST', body }),
+    list: (meetingId: string) =>
+      request<ShareLinkResponse[]>(`meetings/${meetingId}/shares`),
+    revoke: (linkId: string) =>
+      request<void>(`shares/${linkId}`, { method: 'DELETE' }),
+    getShared: (token: string) =>
+      request<SharedMeetingResponse>(`shared/${token}`),
+  },
+  search: {
+    query: (params: SearchRequest) =>
+      request<SearchResponse>('search', {
+        query: {
+          q: params.q,
+          type: params.type,
+          from: params.from,
+          to: params.to,
+          page: params.page,
+          limit: params.limit,
+        },
+      }),
+  },
+  admin: {
+    listUsers: (query?: Partial<PaginationQuery>) =>
+      request<PaginationResponse<AdminUserResponse>>('admin/users', {
+        query: { page: query?.page, limit: query?.limit },
+      }),
+    updateUserRole: (userId: string, body: UpdateUserRoleRequest) =>
+      request<AdminUserResponse>(`admin/users/${userId}/role`, { method: 'PATCH', body }),
+    listAuditLogs: (query?: Partial<AuditLogQuery>) =>
+      request<PaginationResponse<AuditLogResponse>>('admin/audit-logs', {
+        query: {
+          page: query?.page,
+          limit: query?.limit,
+          user_id: query?.user_id,
+          action: query?.action,
+          resource: query?.resource,
+          from: query?.from,
+          to: query?.to,
+        },
+      }),
   },
 };
 

@@ -381,6 +381,37 @@ export function Sidebar(): JSX.Element {
         </ul>
       </nav>
 
+      {/* Navigation links */}
+      <div className="px-3 pb-1.5 space-y-0.5">
+        <Link
+          to="/search"
+          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors"
+          style={{ color: 'var(--sidebar-text)' }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--sidebar-item-hover)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+        >
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
+            <circle cx="6.5" cy="6.5" r="4" stroke="currentColor" strokeWidth="1.25" />
+            <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+          </svg>
+          검색
+        </Link>
+        <Link
+          to="/settings"
+          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors"
+          style={{ color: 'var(--sidebar-text)' }}
+          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--sidebar-item-hover)'; }}
+          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+        >
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
+            <path d="M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" stroke="currentColor" strokeWidth="1.25" />
+            <path d="M13.5 8a5.5 5.5 0 0 1-.3 1.8l1.3.7-1 1.7-1.3-.8a5.6 5.6 0 0 1-1.5 1l.2 1.5h-2l.2-1.5a5.6 5.6 0 0 1-1.5-1l-1.3.8-1-1.7 1.3-.7A5.5 5.5 0 0 1 5 8c0-.6.1-1.2.3-1.8l-1.3-.7 1-1.7 1.3.8a5.6 5.6 0 0 1 1.5-1L7.6 2h2l-.2 1.5a5.6 5.6 0 0 1 1.5 1l1.3-.8 1 1.7-1.3.7c.2.6.3 1.2.3 1.8Z"
+              stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
+          </svg>
+          설정
+        </Link>
+      </div>
+
       {/* User footer */}
       <div className="flex items-center gap-2 px-3 py-3" style={{ borderTop: '1px solid var(--sidebar-border)' }}>
         <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold"

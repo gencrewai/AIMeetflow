@@ -55,7 +55,9 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   // No soft-delete on User in S2 — GDPR erasure is FIXME(G005)
-  meetings Meeting[]
+  meetings   Meeting[]
+  shareLinks ShareLink[]
+  auditLogs  AuditLog[]
 
   @@map("users")
 }
@@ -77,6 +79,7 @@ model Meeting {
   transcriptVersions TranscriptVersion[]
   transcriptSegments TranscriptSegment[]
   summaries          MeetingSummary[]
+  shareLinks         ShareLink[]
 
   @@index([ownerId])
   @@index([deletedAt])
@@ -180,4 +183,48 @@ model AudioAsset {
 
   @@index([meetingId])
   @@map("audio_assets")
+}
+
+// ── S10: Share Links ──────────────────────────────────────────────────────
+enum SharePermission {
+  view
+  comment
+}
+
+model ShareLink {
+  id         String          @id @default(uuid()) @db.Uuid
+  meetingId  String          @map("meeting_id") @db.Uuid
+  token      String          @unique @db.VarChar(64)
+  permission SharePermission @default(view)
+  expiresAt  DateTime?       @map("expires_at")
+  revokedAt  DateTime?       @map("revoked_at")
+  createdBy  String          @map("created_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  creator User    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([meetingId])
+  @@index([token])
+  @@index([createdBy])
+  @@map("share_links")
+}
+
+// ── S12: Audit Logs ─────────────────────────────────────────────────────
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String   @db.VarChar(100)
+  resource   String   @db.VarChar(100)
+  resourceId String?  @map("resource_id") @db.Uuid
+  metadata   Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

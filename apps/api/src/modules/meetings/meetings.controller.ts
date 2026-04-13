@@ -14,9 +14,11 @@ import {
 } from '@nestjs/common'
 import {
   CreateMeetingRequestSchema,
+  EditTranscriptRequestSchema,
   ListMeetingsQuerySchema,
   UpdateMeetingRequestSchema,
   type CreateMeetingRequest,
+  type EditTranscriptRequest,
   type ListMeetingsQuery,
   type MeetingResponse,
   type SpeakerResponse,
@@ -79,6 +81,15 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<void> {
     await this.meetings.softDelete(id, ownerId)
+  }
+
+  @Patch(':id/transcript')
+  async editTranscript(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(new ZodValidationPipe(EditTranscriptRequestSchema)) body: EditTranscriptRequest
+  ): Promise<TranscriptResponse> {
+    return this.meetings.editTranscript(id, ownerId, body)
   }
 
   @Get(':id/transcript')

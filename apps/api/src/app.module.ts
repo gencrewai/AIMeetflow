@@ -9,12 +9,17 @@ import { BullModule } from '@nestjs/bullmq'
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler'
 import { PrismaModule } from './prisma/prisma.module'
 import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module'
+import { AuditModule } from './common/audit/audit.module'
 import { HealthModule } from './modules/health/health.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { MeetingsModule } from './modules/meetings/meetings.module'
 import { AudioModule } from './modules/audio/audio.module'
 import { RealtimeModule } from './modules/audio/realtime.module'
 import { TranscriptsModule } from './modules/transcripts/transcripts.module'
+import { UsersModule } from './modules/users/users.module'
+import { SharesModule } from './modules/shares/shares.module'
+import { SearchModule } from './modules/search/search.module'
+import { AdminModule } from './modules/admin/admin.module'
 
 @Module({
   imports: [
@@ -63,12 +68,17 @@ import { TranscriptsModule } from './modules/transcripts/transcripts.module'
     PrismaModule,
     // Global LLM input barrier — must be imported before any module that calls an LLM SDK
     PiiSanitizerModule,
+    AuditModule,
     HealthModule,
     AuthModule,
     MeetingsModule,
     AudioModule,
     RealtimeModule,
-    TranscriptsModule
+    TranscriptsModule,
+    UsersModule,
+    SharesModule,
+    SearchModule,
+    AdminModule
   ],
   providers: [
     // Apply ThrottlerGuard globally — all routes are rate-limited by default.

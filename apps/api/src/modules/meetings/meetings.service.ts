@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import type {
   CreateMeetingRequest,
+  EditTranscriptRequest,
   ListMeetingsQuery,
   MeetingResponse,
   MeetingSummary,
@@ -138,6 +139,89 @@ export class MeetingsService {
       status: r.status,
       created_at: r.createdAt.toISOString(),
     }))
+  }
+
+  async editTranscript(
+    meetingId: string,
+    ownerId: string,
+    input: EditTranscriptRequest
+  ): Promise<TranscriptResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const currentVersion = await this.transcripts.findCurrentVersion(meetingId)
+    if (!currentVersion) {
+      throw new BadRequestException('no transcript version exists for this meeting')
+    }
+
+    // Validate all segment_ids belong to the current version
+    const segmentIds = new Set(currentVersion.segments.map(s => s.id))
+    for (const edit of input.segments) {
+      if (!segmentIds.has(edit.segment_id)) {
+        throw new BadRequestException(`segment not found in current version: ${edit.segment_id}`)
+      }
+    }
+
+    const editMap = new Map(input.segments.map(s => [s.segment_id, s.text]))
+    const newVersion = currentVersion.version + 1
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Mark old version not current
+      await tx.transcriptVersion.update({
+        where: { id: currentVersion.id },
+        data: { isCurrent: false }
+      })
+
+      // Create new version
+      const created = await tx.transcriptVersion.create({
+        data: {
+          meetingId,
+          version: newVersion,
+          isCurrent: true,
+          editedBy: ownerId,
+        }
+      })
+
+      // Copy segments with text replacements
+      const segmentData = currentVersion.segments.map(seg => ({
+        versionId: created.id,
+        meetingId,
+        speakerId: seg.speakerId ?? null,
+        startMs: seg.startMs,
+        endMs: seg.endMs,
+        text: editMap.get(seg.id) ?? seg.text,
+      }))
+
+      await tx.transcriptSegment.createMany({ data: segmentData })
+
+      // Mark summaries outdated
+      await tx.meetingSummary.updateMany({
+        where: { meetingId },
+        data: { isOutdated: true }
+      })
+
+      // Fetch the created version with segments
+      return tx.transcriptVersion.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          segments: {
+            orderBy: { startMs: 'asc' },
+            include: { speaker: true }
+          }
+        }
+      })
+    })
+
+    return {
+      version_id: result.id,
+      segments: result.segments.map(s => ({
+        start_ms: s.startMs,
+        end_ms: s.endMs,
+        text: s.text,
+        speaker_id: s.speakerId ?? null,
+        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+      })),
+    }
   }
 
   async getTranscript(meetingId: string, ownerId: string): Promise<TranscriptResponse | null> {
