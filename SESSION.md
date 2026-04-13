@@ -1,46 +1,47 @@
 # SESSION.md — meetflow
 
 ---HANDOFF---
-date: 2026-04-10
-branch: feature/260408-s5-web-meeting-detail
-agent: claude-sonnet-4-6
-status: partial
+date: 2026-04-13
+branch: feature/260413-mvp-integration
+agent: claude-opus-4-6
+mode: idle
+status: complete
 done:
-  - feat(s5): OpenAI Realtime API WS proxy (commit 1489897)
-  - fix(realtime): security findings — ownership check, key log, conn limit (commit c492786)
-  - feat(realtime-ux): waveform + connecting/sessionReady/volume state (commit 5cb1535)
-  - E2E 검증: binary frame → text frame 버그 수정 (e2e-tester agent)
-  - S7 계획 수립 완료 (planner agent): 화자 분리 + 회의록 기능 전체 설계
-  - Phase B 완료 (commit e6e9b92): OpenAI LLM 어댑터 + silence diarization + summarize pipeline
-  - Phase C 완료 (commit c6eb289): GET /meetings/:id/summary + GET /meetings/:id/speakers 엔드포인트, transcript에 speaker_label 추가
+  - S12 admin builder (background) on feature/260413-s11-search (commit 54764ce)
+  - S8 base branch로 통합 브랜치 생성 (feature/260413-mvp-integration)
+  - S9-S12 전체 통합 구현 (commit f80a054): 40파일, 2607줄
+    - S9: 전사문 편집 (PATCH /meetings/:id/transcript, copy-on-write versioning)
+    - S9: 사용자 설정 (GET/PATCH /users/me, argon2 password change, SettingsPage)
+    - S10: 공유 링크 (ShareLink model, POST/GET/DELETE /shares, GET /shared/:token public)
+    - S11: PostgreSQL FTS 검색 (tsvector + GIN indexes, SearchPage)
+    - S12: 관리자 대시보드 (AuditLog model, AdminGuard, 5 admin endpoints, 3 admin pages)
+  - push origin feature/260413-mvp-integration 완료
+  - typecheck 4/4 PASS (verified)
 next:
-  - web: 전사 세그먼트 화자 배지 표시 (speaker_label 활용)
-  - web: 회의록 섹션 UI (summary + decisions + actionItems)
+  - DB migrations 실행 (사용자):
+    1. ShareLink + AuditLog: `pnpm --filter @meetflow/api exec prisma migrate dev --name add_share_audit`
+    2. FTS indexes: `prisma migrate resolve --applied 20260413120000_add_fts_indexes`
+  - PR 생성: feature/260413-mvp-integration → feature/260407-kickoff-review
+  - feature/260413-s11-search 브랜치 정리 (통합 완료)
 blocked:
-  - DB migration 미실행: Human must run `pnpm --filter @meetflow/api exec prisma migrate dev --name add_meeting_summary` then `prisma generate`
+  - DB migrations (사용자 직접 실행 필요 — 07-db 규칙)
+failures: []
 files_touched:
-  - apps/api/src/modules/transcripts/transcripts.repository.ts (speaker include 추가)
-  - apps/api/src/modules/meetings/meetings.service.ts (getSummary, getSpeakers 추가; speaker_label 추가)
-  - apps/api/src/modules/meetings/meetings.controller.ts (GET :id/summary, GET :id/speakers 추가)
-  - apps/web/src/lib/api.ts (getSummary, getSpeakers 클라이언트 추가; TranscriptSegment.speaker_label 추가)
-verify_cmd: pnpm -r typecheck && pnpm smoke
-first_action: "web: MeetingDetail 페이지에 화자 배지 + 회의록 섹션 UI 추가 (Phase D)"
+  - apps/api/prisma/schema.prisma (ShareLink + AuditLog model 추가)
+  - apps/api/src/app.module.ts (5 modules 추가)
+  - apps/api/src/modules/users/ (4 files NEW)
+  - apps/api/src/modules/shares/ (4 files NEW)
+  - apps/api/src/modules/search/ (3 files NEW)
+  - apps/api/src/modules/admin/ (4 files NEW)
+  - apps/api/src/common/audit/ (2 files NEW)
+  - apps/api/src/guards/admin.guard.ts (NEW)
+  - apps/api/src/modules/meetings/ (controller + service 수정)
+  - apps/web/src/pages/ (SettingsPage, SharedMeetingPage, SearchPage, admin/* NEW)
+  - apps/web/src/components/ (RequireAdmin, Sidebar 수정)
+  - apps/web/src/hooks/useSearch.ts (NEW)
+  - apps/web/src/lib/api.ts (users, shares, search, admin methods)
+  - packages/shared-types/src/schemas/ (user, share, search, admin NEW + transcript 수정)
+verify_cmd: pnpm -r typecheck
+first_action: "DB migration 실행 후 pnpm smoke 확인"
 handoff_provenance: agent
-
-## S7 계획 요약 (planner agent 결과)
-
-### 기술 선택
-- 화자 분리: 침묵 기반 자동 분리 (Whisper timestamp 활용, 500ms 기준)
-- LLM 요약: GPT-4o-mini (기존 OPENAI_API_KEY 재사용)
-
-### 변경 파일 (16개)
-Phase A: schema.prisma, shared-types
-Phase B: worker diarize/summarize adapter + service 구현
-Phase C: API summary/speakers 엔드포인트
-Phase D: Web UI 화자 배지 + 회의록 섹션
-
-### 신규 환경변수
-DIARIZE_PROVIDER=stub|whisper-silence
-LLM_PROVIDER=stub|openai
-OPENAI_MODEL=gpt-4o-mini
 ---END---
