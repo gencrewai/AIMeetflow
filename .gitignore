@@ -67,3 +67,6 @@ infra/data/
 # Ad-hoc screenshots left in repo root (e.g. from Playwright debugging)
 /meeting-detail-*.png
 /*.screenshot.png
+
+# Playwright MCP session artifacts (console logs, traces)
+.playwright-mcp/
