@@ -94,7 +94,9 @@ services:
     volumes:
       - ../../:/workspace
       - /workspace/node_modules
-    command: ["pnpm", "--filter", "@meetflow/api", "dev"]
+    command: >
+      sh -c "pnpm --filter @meetflow/api exec prisma migrate deploy &&
+             pnpm --filter @meetflow/api dev"
     networks:
       - meetflow_net
 

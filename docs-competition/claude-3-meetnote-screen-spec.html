@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MeetNote AI — 화면 정의서</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Pretendard:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0d0f14;
+  --surface: #13161d;
+  --surface2: #1a1e28;
+  --surface3: #222736;
+  --border: #2a2f3e;
+  --border-light: #353d52;
+  --accent: #4f9eff;
+  --accent2: #7c5cfc;
+  --accent3: #00d4aa;
+  --warn: #f59e0b;
+  --danger: #f43f5e;
+  --text: #e8eaf0;
+  --text2: #9ba3b8;
+  --text3: #5c6580;
+  --font-display: 'DM Serif Display', serif;
+  --font-body: 'Pretendard', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--surface); }
+::-webkit-scrollbar-thumb { background: var(--border-light); border-radius: 3px; }
+
+/* ── LAYOUT ── */
+.shell { display: flex; min-height: 100vh; }
+
+/* ── SIDEBAR ── */
+.sidebar {
+  width: 260px;
+  min-width: 260px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-logo {
+  padding: 28px 24px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.sidebar-logo .product {
+  font-family: var(--font-display);
+  font-size: 20px;
+  color: var(--accent);
+  letter-spacing: -0.3px;
+}
+.sidebar-logo .doc-type {
+  font-size: 11px;
+  color: var(--text3);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+.sidebar-logo .version {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: var(--surface3);
+  color: var(--accent3);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 20px;
+}
+
+.sidebar-nav { padding: 16px 0; flex: 1; }
+.nav-section-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text3);
+  padding: 6px 24px 4px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 24px;
+  cursor: pointer;
+  border-left: 2px solid transparent;
+  transition: all 0.15s;
+  color: var(--text2);
+  font-size: 13px;
+}
+.nav-item:hover { background: var(--surface2); color: var(--text); }
+.nav-item.active {
+  background: rgba(79,158,255,0.08);
+  border-left-color: var(--accent);
+  color: var(--accent);
+}
+.nav-item .nav-id {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text3);
+  min-width: 32px;
+}
+.nav-item.active .nav-id { color: var(--accent); }
+
+.sidebar-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text3);
+}
+.sidebar-footer strong { color: var(--text2); }
+
+/* ── MAIN ── */
+.main { flex: 1; overflow-y: auto; }
+
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: rgba(13,15,20,0.85);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: 14px 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text3);
+}
+.breadcrumb span { color: var(--text2); }
+.breadcrumb .sep { color: var(--border-light); }
+
+.top-actions { display: flex; gap: 8px; }
+.btn {
+  font-family: var(--font-body);
+  font-size: 12px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: var(--text2);
+  transition: all 0.15s;
+}
+.btn:hover { border-color: var(--border-light); color: var(--text); }
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.btn-primary:hover { background: #6aaeff; }
+
+/* ── CONTENT ── */
+.content { padding: 48px 40px 80px; max-width: 1100px; }
+
+/* ── PAGE HEADER ── */
+.page-header { margin-bottom: 48px; }
+.page-title {
+  font-family: var(--font-display);
+  font-size: 42px;
+  letter-spacing: -1px;
+  line-height: 1.1;
+  background: linear-gradient(135deg, var(--text) 0%, var(--accent) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 12px;
+}
+.page-subtitle { font-size: 15px; color: var(--text2); max-width: 600px; line-height: 1.7; }
+
+.meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-top: 24px;
+  padding: 20px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.meta-item label {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text3);
+  display: block;
+  margin-bottom: 3px;
+}
+.meta-item value { font-size: 13px; color: var(--text); font-weight: 500; }
+
+/* ── SCREEN CARDS ── */
+.screen-section {
+  display: none;
+  animation: fadeIn 0.2s ease;
+}
+.screen-section.active { display: block; }
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 48px;
+}
+.overview-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.overview-card:hover {
+  border-color: var(--accent);
+  background: var(--surface2);
+  transform: translateY(-2px);
+}
+.overview-card .oc-id {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+.overview-card .oc-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 4px; }
+.overview-card .oc-desc { font-size: 11px; color: var(--text3); }
+
+/* ── SCREEN DETAIL ── */
+.screen-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  margin-bottom: 32px;
+}
+.sc-header {
+  padding: 24px 28px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sc-id-badge {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: rgba(79,158,255,0.1);
+  color: var(--accent);
+  border: 1px solid rgba(79,158,255,0.25);
+  padding: 3px 10px;
+  border-radius: 20px;
+  display: inline-block;
+  margin-bottom: 8px;
+}
+.sc-title { font-size: 20px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+.sc-purpose { font-size: 13px; color: var(--text2); }
+.sc-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.tag {
+  font-size: 10px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--text3);
+  background: var(--surface2);
+}
+.tag.green { color: var(--accent3); border-color: rgba(0,212,170,0.25); background: rgba(0,212,170,0.05); }
+.tag.blue { color: var(--accent); border-color: rgba(79,158,255,0.25); background: rgba(79,158,255,0.05); }
+.tag.purple { color: #a78bfa; border-color: rgba(167,139,250,0.25); background: rgba(167,139,250,0.05); }
+.tag.amber { color: var(--warn); border-color: rgba(245,158,11,0.25); background: rgba(245,158,11,0.05); }
+
+.sc-body { padding: 28px; display: grid; gap: 28px; }
+
+/* ── SPEC SECTIONS ── */
+.spec-block { display: grid; gap: 12px; }
+.spec-label {
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text3);
+  font-weight: 600;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.spec-label::before {
+  content: '';
+  width: 3px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* ── WIREFRAME ── */
+.wireframe {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.7;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+/* ── 2-COL GRID ── */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px; }
+
+/* ── COMPONENT LIST ── */
+.comp-list { display: grid; gap: 8px; }
+.comp-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.comp-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+.comp-dot.green { background: var(--accent3); }
+.comp-dot.amber { background: var(--warn); }
+.comp-dot.purple { background: #a78bfa; }
+.comp-name { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 2px; }
+.comp-desc { font-size: 12px; color: var(--text3); }
+
+/* ── STATE TABLE ── */
+.state-table { width: 100%; border-collapse: collapse; }
+.state-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text3);
+  padding: 8px 14px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+}
+.state-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text2);
+  vertical-align: top;
+}
+.state-table tr:last-child td { border-bottom: none; }
+.state-table td:first-child { color: var(--text); font-weight: 500; font-family: var(--font-mono); font-size: 11px; }
+
+/* ── FLOW STEPS ── */
+.flow-steps { display: flex; flex-direction: column; gap: 0; }
+.flow-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  position: relative;
+}
+.flow-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 36px;
+  width: 2px;
+  height: calc(100% - 8px);
+  background: var(--border);
+}
+.flow-num {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface3);
+  border: 2px solid var(--border-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  position: relative;
+  z-index: 1;
+}
+.flow-content { padding-bottom: 20px; padding-top: 4px; }
+.flow-title { font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 3px; }
+.flow-desc { font-size: 12px; color: var(--text3); }
+.flow-note {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--accent3);
+  background: rgba(0,212,170,0.06);
+  border: 1px solid rgba(0,212,170,0.15);
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+/* ── EVENT TABLE ── */
+.event-row {
+  display: grid;
+  grid-template-columns: 160px 120px 1fr;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+}
+.event-row:first-child { background: var(--surface3); }
+.event-cell {
+  padding: 10px 14px;
+  font-size: 12px;
+  border-right: 1px solid var(--border);
+}
+.event-cell:last-child { border-right: none; }
+.event-row:first-child .event-cell {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text3);
+  font-weight: 600;
+}
+.event-name { font-family: var(--font-mono); color: var(--accent); font-size: 11px; }
+.event-type { color: var(--text3); }
+.event-desc { color: var(--text2); }
+
+/* ── NOTICE BOX ── */
+.notice {
+  display: flex;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+.notice.info { background: rgba(79,158,255,0.06); border: 1px solid rgba(79,158,255,0.2); color: #9bc8ff; }
+.notice.warn { background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.2); color: #fcd34d; }
+.notice.success { background: rgba(0,212,170,0.06); border: 1px solid rgba(0,212,170,0.2); color: #5eead4; }
+.notice-icon { font-size: 14px; }
+
+/* ── RESPONSIVE SPEC ── */
+.resp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.resp-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+}
+.resp-bp { font-size: 11px; font-family: var(--font-mono); color: var(--accent3); margin-bottom: 4px; }
+.resp-desc { font-size: 12px; color: var(--text2); }
+
+/* ── BACK BTN ── */
+.back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text3);
+  cursor: pointer;
+  padding: 6px 0;
+  margin-bottom: 24px;
+  transition: color 0.15s;
+}
+.back-btn:hover { color: var(--accent); }
+
+/* ── OVERVIEW SECTION ── */
+.section-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 40px 0 20px;
+}
+.section-divider h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.section-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="product">MeetNote AI</div>
+    <div class="doc-type">화면 정의서</div>
+    <div class="version">v0.1 · 2026-04-11</div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Overview</div>
+    <div class="nav-item active" data-target="overview">
+      <span class="nav-id">—</span> 전체 목록
+    </div>
+
+    <div class="nav-section-label" style="margin-top:12px">화면 목록</div>
+    <div class="nav-item" data-target="p01">
+      <span class="nav-id">P-01</span> 대시보드
+    </div>
+    <div class="nav-item" data-target="p02">
+      <span class="nav-id">P-02</span> 새 회의 업로드
+    </div>
+    <div class="nav-item" data-target="p03">
+      <span class="nav-id">P-03</span> 처리 상태 스트리밍
+    </div>
+    <div class="nav-item" data-target="p04">
+      <span class="nav-id">P-04</span> 회의록 상세
+    </div>
+    <div class="nav-item" data-target="p05">
+      <span class="nav-id">P-05</span> 원문 타임라인
+    </div>
+    <div class="nav-item" data-target="p06">
+      <span class="nav-id">P-06</span> 화자 프로필 설정
+    </div>
+    <div class="nav-item" data-target="p07">
+      <span class="nav-id">P-07</span> 내보내기 모달
+    </div>
+  </nav>
+  <div class="sidebar-footer">
+    <strong>gencrew</strong> Product Suite<br>
+    MeetNote AI · FE Spec
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <div class="top-bar">
+    <div class="breadcrumb">
+      <span>gencrew</span><span class="sep">›</span>
+      <span>MeetNote AI</span><span class="sep">›</span>
+      <span id="breadcrumb-current">전체 화면 목록</span>
+    </div>
+    <div class="top-actions">
+      <button class="btn" onclick="window.print()">🖨 인쇄</button>
+      <button class="btn btn-primary">↗ 공유</button>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- ████ OVERVIEW ████ -->
+    <section class="screen-section active" id="overview">
+      <div class="page-header">
+        <div class="page-title">화면 정의서</div>
+        <div class="page-subtitle">MeetNote AI 서비스의 전체 화면 목록과 UX 흐름을 정의합니다. 각 화면을 클릭하여 상세 스펙을 확인하세요.</div>
+        <div class="meta-row">
+          <div class="meta-item"><label>서비스</label><value>MeetNote AI</value></div>
+          <div class="meta-item"><label>버전</label><value>v0.1 (MVP)</value></div>
+          <div class="meta-item"><label>작성일</label><value>2026-04-11</value></div>
+          <div class="meta-item"><label>작성자</label><value>gencrew / Gen</value></div>
+          <div class="meta-item"><label>화면 수</label><value>7개 화면</value></div>
+          <div class="meta-item"><label>스택</label><value>Next.js 15 · TypeScript</value></div>
+        </div>
+      </div>
+
+      <div class="section-divider"><h2>UX 흐름</h2></div>
+      <div class="wireframe" style="font-size:11px">  [로그인] ─────────────────────────────────────────────────────────┐
+      │                                                               │
+      ▼                                                               │
+  [P-01 대시보드] ──── 회의록 클릭 ──────────────► [P-04 회의록 상세]  │
+      │                                                    │          │
+      │ + 새 회의                               타임라인 탭 ▼          │
+      ▼                                         [P-05 원문 타임라인]   │
+  [P-02 새 회의 업로드]                                               │
+      │                                                               │
+      │ 변환 시작                                                       │
+      ▼                                                               │
+  [P-03 처리 상태 스트리밍] ─────── 완료 ───────► [P-04 회의록 상세]  │
+                                                         │            │
+                                          내보내기 버튼   │            │
+                                                         ▼            │
+                                              [P-07 내보내기 모달]    │
+                                                                       │
+  [설정 메뉴] ──────────────────────────────── [P-06 화자 프로필] ◄───┘</div>
+
+      <div class="section-divider"><h2>화면 목록</h2></div>
+      <div class="overview-grid">
+        <div class="overview-card" onclick="navigate('p01')">
+          <div class="oc-id">P-01</div>
+          <div class="oc-title">대시보드</div>
+          <div class="oc-desc">회의록 목록 & 통계 홈</div>
+        </div>
+        <div class="overview-card" onclick="navigate('p02')">
+          <div class="oc-id">P-02</div>
+          <div class="oc-title">새 회의 업로드</div>
+          <div class="oc-desc">파일 업로드 / 실시간 녹음</div>
+        </div>
+        <div class="overview-card" onclick="navigate('p03')">
+          <div class="oc-id">P-03</div>
+          <div class="oc-title">처리 상태</div>
+          <div class="oc-desc">STT·Diarize·LLM 진행률</div>
+        </div>
+        <div class="overview-card" onclick="navigate('p04')">
+          <div class="oc-id">P-04</div>
+          <div class="oc-title">회의록 상세</div>
+          <div class="oc-desc">요약·결정·액션아이템</div>
+        </div>
+        <div class="overview-card" onclick="navigate('p05')">
+          <div class="oc-id">P-05</div>
+          <div class="oc-title">원문 타임라인</div>
+          <div class="oc-desc">화자별 대화 & 오디오 싱크</div>
+        </div>
+        <div class="overview-card" onclick="navigate('p06')">
+          <div class="oc-id">P-06</div>
+          <div class="oc-title">화자 프로필</div>
+          <div class="oc-desc">화자 이름 매핑 & 음성 등록</div>
+        </div>
+        <div class="overview-card" onclick="navigate('p07')">
+          <div class="oc-id">P-07</div>
+          <div class="oc-title">내보내기 모달</div>
+          <div class="oc-desc">Markdown·PDF·Notion·Slack</div>
+        </div>
+      </div>
+
+      <div class="section-divider"><h2>공통 컴포넌트</h2></div>
+      <div class="comp-list">
+        <div class="comp-item">
+          <div class="comp-dot"></div>
+          <div><div class="comp-name">GNB (Global Navigation Bar)</div><div class="comp-desc">로고, 서비스 네비게이션, 사용자 메뉴, 알림 아이콘 — 모든 인증 화면 상단 고정</div></div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-dot green"></div>
+          <div><div class="comp-name">StatusBadge</div><div class="comp-desc">처리중 / 완료 / 실패 / 초안 상태 표시 뱃지 — 회의록 목록 및 상세에서 공통 사용</div></div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-dot purple"></div>
+          <div><div class="comp-name">SpeakerChip</div><div class="comp-desc">화자 식별 칩 (색상 코딩 + 이름) — 타임라인, 회의록 상세에서 공통 사용</div></div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-dot amber"></div>
+          <div><div class="comp-name">ProcessingBanner</div><div class="comp-desc">백그라운드 변환 작업 진행 중 알림 — 대시보드 상단에 고정 표시</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-01 대시보드 ████ -->
+    <section class="screen-section" id="p01">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-01</div>
+            <div class="sc-title">대시보드</div>
+            <div class="sc-purpose">회의록 목록 확인, 통계 요약, 새 회의 시작 진입점</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag blue">인증 필요</span>
+            <span class="tag green">기본 화면</span>
+            <span class="tag">라우트: /app/dashboard</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임</div>
+            <div class="wireframe">┌─────────────────────────────────────────────────────────────────────┐
+│ GNB: [🎙 MeetNote]  [대시보드] [내 회의]  [설정]    [🔔] [👤 Gen]  │
+├─────────────────────────────────────────────────────────────────────┤
+│ ⚙ 변환 처리 중: "팀 주간 회의" — 65% 완료  [확인하기 →]            │ ← ProcessingBanner
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                       │
+│  안녕하세요, Gen 님  👋           [+ 새 회의 시작]                   │
+│                                                                       │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐               │
+│  │ 이번 달 회의  │  │  총 녹음 시간 │  │ 완료 액션아이템│              │
+│  │    12건      │  │   18시간 42분 │  │   24 / 31    │              │
+│  └──────────────┘  └──────────────┘  └──────────────┘               │
+│                                                                       │
+│  ─── 최근 회의록 ───────────────────────────────  [전체보기]         │
+│                                                                       │
+│  ┌────────────────────────────────────────────────────────────────┐  │
+│  │ 📋 팀 주간 스프린트 회의        2026-04-11  47:23  화자 3명     │  │
+│  │    [처리중 🔄]  스프린트 리뷰 및 다음 릴리즈 일정...           │  │
+│  ├────────────────────────────────────────────────────────────────┤  │
+│  │ 📋 프로덕트 킥오프 미팅         2026-04-09  1:12:04  화자 5명   │  │
+│  │    [완료 ✅]   MeetNote AI MVP 범위 확정, 3개월 로드맵 수립     │  │
+│  ├────────────────────────────────────────────────────────────────┤  │
+│  │ 📋 디자인 리뷰                  2026-04-07  23:15  화자 2명     │  │
+│  │    [초안 ✏]   UI 컴포넌트 시스템 리뷰 및 피드백 정리          │  │
+│  └────────────────────────────────────────────────────────────────┘  │
+│                                                                       │
+└─────────────────────────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="two-col">
+            <div class="spec-block">
+              <div class="spec-label">구성 요소</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot"></div>
+                  <div><div class="comp-name">ProcessingBanner</div><div class="comp-desc">진행 중 작업이 있을 때만 노출. 클릭 시 P-03으로 이동</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">통계 카드 3종</div><div class="comp-desc">이번 달 회의 수 / 총 녹음 시간 / 완료 액션아이템</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot purple"></div>
+                  <div><div class="comp-name">회의록 리스트 카드</div><div class="comp-desc">제목, 날짜, 시간, 화자 수, 요약 1줄, StatusBadge 포함</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">+ 새 회의 시작 버튼</div><div class="comp-desc">CTA. 클릭 시 P-02로 이동</div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="spec-block">
+              <div class="spec-label">상태 정의</div>
+              <table class="state-table">
+                <tr><th>상태</th><th>색상</th><th>설명</th></tr>
+                <tr><td>처리중</td><td><span class="tag blue">파란색</span></td><td>STT/LLM 처리 중, spinner 표시</td></tr>
+                <tr><td>완료</td><td><span class="tag green">초록색</span></td><td>회의록 생성 완료</td></tr>
+                <tr><td>초안</td><td><span class="tag">회색</span></td><td>자동 생성 후 미검토</td></tr>
+                <tr><td>실패</td><td><span class="tag" style="color:#f43f5e;border-color:rgba(244,63,94,0.3)">빨간색</span></td><td>오류 발생, 재시도 버튼</td></tr>
+              </table>
+            </div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">인터랙션 & 이벤트</div>
+            <div style="border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
+              <div class="event-row">
+                <div class="event-cell">이벤트</div>
+                <div class="event-cell">트리거</div>
+                <div class="event-cell">동작</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">카드 클릭</span></div>
+                <div class="event-cell"><span class="event-type">click</span></div>
+                <div class="event-cell event-desc">P-04 회의록 상세로 라우팅 (/app/meetings/[id])</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">ProcessingBanner 클릭</span></div>
+                <div class="event-cell"><span class="event-type">click</span></div>
+                <div class="event-cell event-desc">P-03 처리 상태 화면으로 이동</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">새 회의 버튼</span></div>
+                <div class="event-cell"><span class="event-type">click</span></div>
+                <div class="event-cell event-desc">P-02 새 회의 업로드로 이동</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">실시간 상태 갱신</span></div>
+                <div class="event-cell"><span class="event-type">WebSocket</span></div>
+                <div class="event-cell event-desc">처리중 회의의 진행률 실시간 업데이트</div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-02 새 회의 업로드 ████ -->
+    <section class="screen-section" id="p02">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-02</div>
+            <div class="sc-title">새 회의 업로드</div>
+            <div class="sc-purpose">오디오 파일 업로드 또는 실시간 브라우저 녹음을 통해 변환 작업 시작</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag blue">인증 필요</span>
+            <span class="tag purple">탭 구조</span>
+            <span class="tag">라우트: /app/meetings/new</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임 — 탭 A: 파일 업로드</div>
+            <div class="wireframe">┌──────────────────────────────────────────────────────────────┐
+│  [📁 파일 업로드] | [🎙 실시간 녹음]                           │ ← Tab
+├──────────────────────────────────────────────────────────────┤
+│                                                               │
+│  ┌─────────────────────────────────────────────────────────┐  │
+│  │                                                         │  │
+│  │       🎙                                                │  │
+│  │  오디오 파일을 드래그하거나 클릭하여 업로드하세요        │  │
+│  │  mp3 · wav · m4a · webm · mp4 | 최대 500MB (약 5시간)  │  │
+│  │                                                         │  │ ← Dropzone
+│  └─────────────────────────────────────────────────────────┘  │
+│                                                               │
+│  ── 회의 정보 ─────────────────────────────────────────────   │
+│                                                               │
+│  회의 제목 *                                                  │
+│  ┌─────────────────────────────────────┐                     │
+│  │ ex) 팀 주간 스프린트 회의            │                     │
+│  └─────────────────────────────────────┘                     │
+│                                                               │
+│  [회의 날짜        2026-04-11 ▼]   [언어  자동감지 ▼]         │
+│  [화자 수 힌트     자동 감지 ▼]    [LLM 모델  Claude ▼]       │
+│                                                               │
+│  ┌─────────────────────────────────────────────────────────┐  │
+│  │  💡 화자 수를 입력하면 화자 분리 정확도가 향상됩니다      │  │
+│  └─────────────────────────────────────────────────────────┘  │
+│                                                               │
+│                              [취소]  [▶ 변환 시작]            │
+└──────────────────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임 — 탭 B: 실시간 녹음</div>
+            <div class="wireframe">├──────────────────────────────────────────────────────────────┤
+│  [📁 파일 업로드] | [🎙 실시간 녹음]                           │
+├──────────────────────────────────────────────────────────────┤
+│                                                               │
+│  [대기 상태]                                                  │
+│  ┌─────────────────────────────────────────────────────────┐  │
+│  │  ● 🎙  녹음 준비됨                                      │  │
+│  │  ──────────────── 파형 시각화 ───────────────────────── │  │
+│  │  [▶ 녹음 시작]                                          │  │
+│  └─────────────────────────────────────────────────────────┘  │
+│                                                               │
+│  [녹음 중 상태]                                               │
+│  ┌─────────────────────────────────────────────────────────┐  │
+│  │  🔴 녹음 중  00:12:34                                   │  │
+│  │  ▁▃▅▇▅▃▁▂▄▆▄▂▁  ← Web Audio API 파형               │  │
+│  │  [⏸ 일시정지]  [⏹ 중지 & 변환]                        │  │
+│  └─────────────────────────────────────────────────────────┘  │
+│                                                               │
+│  실시간 부분 STT 결과:                                        │
+│  화자?: "오늘 스프린트 회고 시작하겠습니다..."                │
+│  화자?: "저번 주에 배포한 기능 관련해서..."                   │
+└──────────────────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="two-col">
+            <div class="spec-block">
+              <div class="spec-label">폼 필드 정의</div>
+              <table class="state-table">
+                <tr><th>필드</th><th>필수</th><th>기본값</th></tr>
+                <tr><td>회의 제목</td><td>✅</td><td>파일명 (확장자 제외)</td></tr>
+                <tr><td>회의 날짜</td><td>—</td><td>파일 생성일 / 오늘</td></tr>
+                <tr><td>언어</td><td>—</td><td>자동감지</td></tr>
+                <tr><td>화자 수 힌트</td><td>—</td><td>자동 감지</td></tr>
+                <tr><td>LLM 모델</td><td>—</td><td>Claude 3.5 Sonnet</td></tr>
+              </table>
+            </div>
+            <div class="spec-block">
+              <div class="spec-label">파일 업로드 제약</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot"></div>
+                  <div><div class="comp-name">허용 형식</div><div class="comp-desc">mp3, wav, m4a, webm, mp4</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">최대 파일 크기</div><div class="comp-desc">500MB (약 5시간 분량)</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">드래그 앤 드롭</div><div class="comp-desc">브라우저 드래그 업로드 지원</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot purple"></div>
+                  <div><div class="comp-name">업로드 진행률</div><div class="comp-desc">Progress bar 표시 후 P-03 전환</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="notice warn">
+            <span class="notice-icon">⚠</span>
+            실시간 녹음 탭은 Phase 2 기능입니다. MVP에서는 파일 업로드 탭만 활성화. 실시간 탭은 "준비 중" 뱃지와 함께 비활성 처리.
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-03 처리 상태 ████ -->
+    <section class="screen-section" id="p03">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-03</div>
+            <div class="sc-title">처리 상태 스트리밍</div>
+            <div class="sc-purpose">STT → Diarization → LLM 파이프라인 진행률 실시간 표시, 부분 결과 스트리밍</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag blue">WebSocket</span>
+            <span class="tag green">실시간</span>
+            <span class="tag">라우트: /app/meetings/[id]/processing</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임</div>
+            <div class="wireframe">┌──────────────────────────────────────────────────────────────┐
+│  ← 뒤로      팀 주간 스프린트 회의 처리 중...                │
+├──────────────────────────────────────────────────────────────┤
+│                                                               │
+│  전체 진행률                                                  │
+│  ████████████████████░░░░░░░░░░░░  65%                       │
+│                                                               │
+│  ── 단계별 상태 ─────────────────────────────────────────    │
+│                                                               │
+│  ✅  1단계  음성 파일 수신     완료   (47:23, 48.2MB)         │
+│  ✅  2단계  음성→텍스트 변환   완료   (2분 14초 소요)         │
+│  🔄  3단계  화자 분리          진행중  ████████░░ 80%          │
+│             예상 잔여 시간: 약 45초                            │
+│  ⏳  4단계  회의록 생성        대기중  ──────────  0%          │
+│                                                               │
+│  ── 부분 결과 (실시간 스트리밍) ──────────────────────────   │
+│  ┌──────────────────────────────────────────────────────┐    │
+│  │  [화자1] 00:00  "오늘 스프린트 회고 시작하겠습니다."  │    │
+│  │  [화자2] 00:15  "저번 주에 배포한 기능 관련해서..."   │    │
+│  │  [화자3] 00:42  "QA에서 발견된 버그가 3건입니다."     │    │
+│  │  [화자1] 01:05  "우선순위를 정해야 할 것 같은데..."   │    │
+│  │  (계속 스트리밍 중...)                                │    │
+│  └──────────────────────────────────────────────────────┘    │
+│                                                               │
+│        [백그라운드로 보내기]     [처리 취소]                  │
+└──────────────────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">WebSocket 이벤트 처리</div>
+            <div style="border: 1px solid var(--border); border-radius: 8px; overflow: hidden;">
+              <div class="event-row">
+                <div class="event-cell">이벤트 타입</div>
+                <div class="event-cell">stage</div>
+                <div class="event-cell">UI 처리</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">progress</span></div>
+                <div class="event-cell"><span class="event-type">stt</span></div>
+                <div class="event-cell event-desc">2단계 progress bar 업데이트, percent 반영</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">progress</span></div>
+                <div class="event-cell"><span class="event-type">diarize</span></div>
+                <div class="event-cell event-desc">3단계 progress bar 업데이트</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">transcript_chunk</span></div>
+                <div class="event-cell"><span class="event-type">—</span></div>
+                <div class="event-cell event-desc">부분 결과 스크롤 영역에 append (자동 스크롤)</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">progress</span></div>
+                <div class="event-cell"><span class="event-type">llm</span></div>
+                <div class="event-cell event-desc">4단계 활성화, LLM 생성 progress 표시</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">complete</span></div>
+                <div class="event-cell"><span class="event-type">—</span></div>
+                <div class="event-cell event-desc">3초 후 P-04 회의록 상세로 자동 이동</div>
+              </div>
+              <div class="event-row">
+                <div class="event-cell"><span class="event-name">error</span></div>
+                <div class="event-cell"><span class="event-type">—</span></div>
+                <div class="event-cell event-desc">에러 모달 표시, retryable이면 재시도 버튼 노출</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">백그라운드 처리 동작</div>
+            <div class="flow-steps">
+              <div class="flow-step">
+                <div class="flow-num">1</div>
+                <div class="flow-content">
+                  <div class="flow-title">[백그라운드로 보내기] 클릭</div>
+                  <div class="flow-desc">현재 화면 닫기, 대시보드 상단 ProcessingBanner로 진행률 표시</div>
+                  <span class="flow-note">WebSocket 연결 유지</span>
+                </div>
+              </div>
+              <div class="flow-step">
+                <div class="flow-num">2</div>
+                <div class="flow-content">
+                  <div class="flow-title">처리 완료 시</div>
+                  <div class="flow-desc">브라우저 알림(Notification API) + 앱 내 토스트 표시</div>
+                  <span class="flow-note">알림 권한 사전 요청 필요</span>
+                </div>
+              </div>
+              <div class="flow-step">
+                <div class="flow-num">3</div>
+                <div class="flow-content">
+                  <div class="flow-title">알림 클릭</div>
+                  <div class="flow-desc">P-04 회의록 상세로 직접 이동</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-04 회의록 상세 ████ -->
+    <section class="screen-section" id="p04">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-04</div>
+            <div class="sc-title">회의록 상세</div>
+            <div class="sc-purpose">AI 생성 회의록 확인 및 편집, 액션아이템 관리, 내보내기 진입점</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag blue">핵심 화면</span>
+            <span class="tag green">편집 가능</span>
+            <span class="tag purple">3-Panel</span>
+            <span class="tag">라우트: /app/meetings/[id]</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">레이아웃 구조</div>
+            <div class="wireframe">┌──────────────┬─────────────────────────────────┬──────────────────┐
+│ 좌측 사이드바 │         메인 콘텐츠              │   우측 패널        │
+│  (220px)     │          (flex-1)               │    (280px)        │
+├──────────────┤                                 │                   │
+│ 📋 요약      │ [회의 제목 ✏ 편집]              │ ⚡ 액션아이템      │
+│ 🎯 결정사항  │ 2026.04.11 · 47:23 · 화자 3명  │                   │
+│ ✅ 액션아이템│ [초안] 뱃지                     │ □ API 문서 업데이트 │
+│ 🏷 키워드    │ [재생성 요청] [내보내기]          │   담당: 화자2      │
+│             │                                 │   기한: ~이번 주   │
+│ ─ 이동 ─   │ ── 회의 요약 ──────────────     │                   │
+│ [타임라인 →] │ AI가 3~5줄로 정리한 회의 요약   │ □ 기능 명세 작성   │
+│             │ 텍스트가 여기 표시됩니다.        │   담당: 화자1      │
+│             │                      [재생성 ↺] │                   │
+│             │                                 │ [✅ 완료 처리]     │
+│             │ ── 결정사항 ────────────────    │ [Jira 연동 →]     │
+│             │ • 다음 릴리즈: 4월 25일 확정    │                   │
+│             │ • QA 담당: 화자3                │ ─────────────     │
+│             │ • API 문서 이번 주 내 작성      │ 🏷 키워드          │
+│             │                                 │ AI · 회의록        │
+│             │ ── 화자별 대화 ─────────────   │ 스프린트 · QA      │
+│             │ [화자1] 0:00~2:30               │                   │
+│             │   "오늘 스프린트 회고 시작..."  │                   │
+│             │ [화자2] 2:31~4:15               │                   │
+│             │   "저번 주 배포 기능 관련..."   │                   │
+└──────────────┴─────────────────────────────────┴──────────────────┘</div>
+          </div>
+
+          <div class="two-col">
+            <div class="spec-block">
+              <div class="spec-label">편집 가능 영역</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot"></div>
+                  <div><div class="comp-name">회의 제목</div><div class="comp-desc">인라인 편집 (클릭 → input 전환 → blur 저장)</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">화자 이름</div><div class="comp-desc">화자1 → "김모카" 형태로 인라인 이름 변경. 전체 문서에 일괄 반영</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot purple"></div>
+                  <div><div class="comp-name">발화 텍스트</div><div class="comp-desc">STT 오류 교정용. 클릭 시 textarea 편집 모드</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">액션아이템</div><div class="comp-desc">완료 체크 / 담당자명 수정 / 추가 / 삭제</div></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="spec-block">
+              <div class="spec-label">재생성 기능</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot blue"></div>
+                  <div><div class="comp-name">요약 재생성</div><div class="comp-desc">LLM 재호출. 스트리밍으로 새 텍스트 표시</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">결정사항 재추출</div><div class="comp-desc">개별 섹션만 재생성 가능</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot purple"></div>
+                  <div><div class="comp-name">전체 재생성</div><div class="comp-desc">회의록 전체 다시 생성 (확인 모달 후 실행)</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">좌측 사이드바 앵커 이동</div>
+            <div class="notice info">
+              <span class="notice-icon">ℹ</span>
+              사이드바 항목 클릭 시 해당 섹션으로 스무스 스크롤. 스크롤 위치에 따라 활성 항목 자동 하이라이트 (Intersection Observer API 사용)
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-05 원문 타임라인 ████ -->
+    <section class="screen-section" id="p05">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-05</div>
+            <div class="sc-title">원문 타임라인 뷰</div>
+            <div class="sc-purpose">오디오 재생과 화자별 발화 구간을 동기화, 원문 전체 탐색</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag blue">오디오 싱크</span>
+            <span class="tag green">타임라인</span>
+            <span class="tag">라우트: /app/meetings/[id]/transcript</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임</div>
+            <div class="wireframe">┌──────────────────────────────────────────────────────────────┐
+│  ← 회의록으로      팀 주간 스프린트 회의 · 원문 타임라인      │
+├──────────────────────────────────────────────────────────────┤
+│                                                               │
+│  ── 오디오 플레이어 ──────────────────────────────────────   │
+│  [◀◀] [⏸] [▶▶]  00:12:34 ────────────────────── 47:23      │
+│  배속: [0.5x] [1x ●] [1.5x] [2x]                            │
+│                                                               │
+│  ── 화자 타임라인 ─────────────────────────────────────────  │
+│  ─── 00:00 ──────── 10:00 ──────── 20:00 ─── 현재 ──────── │
+│  화자1  ████░░░████░████░░░░░░░░░░████░░░░░░░░░░░░░░░░░░░   │
+│  화자2  ░░░████░░░░░░░░░████░░░████░░░░░████░░░░░████░░░░   │
+│  화자3  ░░░░░░░████░░░░░░░░░████░░░░░░░░░░░░████░░░░░░░░░   │
+│  (타임라인 클릭 → 해당 구간 재생)                             │
+│                                                               │
+│  ── 발화 목록 ──────────────────────────────────────────    │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │ ▶ [화자1] 00:00  "오늘 스프린트 회고 시작하겠습니다..." │   │ ← 현재 재생 중 하이라이트
+│  ├──────────────────────────────────────────────────────┤   │
+│  │   [화자2] 00:15  "저번 주에 배포한 기능 관련해서..."   │   │
+│  ├──────────────────────────────────────────────────────┤   │
+│  │   [화자3] 00:42  "QA에서 발견된 버그가 3건입니다."     │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                               │
+│  [검색: 키워드로 발화 검색...]    [화자 필터 ▼]               │
+└──────────────────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="two-col">
+            <div class="spec-block">
+              <div class="spec-label">오디오 플레이어 기능</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot"></div>
+                  <div><div class="comp-name">배속 조절</div><div class="comp-desc">0.5x / 1x / 1.5x / 2x 선택</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">시크바 조작</div><div class="comp-desc">드래그 또는 클릭으로 구간 이동</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot purple"></div>
+                  <div><div class="comp-name">±10초 이동</div><div class="comp-desc">◀◀ / ▶▶ 버튼 (키보드 ← → 지원)</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">발화 클릭 재생</div><div class="comp-desc">타임스탬프 클릭 시 해당 위치로 점프 재생</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="spec-block">
+              <div class="spec-label">화자 타임라인 스펙</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot"></div>
+                  <div><div class="comp-name">색상 코딩</div><div class="comp-desc">화자별 고정 색상 (SpeakerChip과 동일 팔레트)</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">현재 위치 마커</div><div class="comp-desc">재생 진행에 따라 수직선 이동</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot purple"></div>
+                  <div><div class="comp-name">구간 클릭</div><div class="comp-desc">해당 발화 구간으로 즉시 점프</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">발화 하이라이트</div><div class="comp-desc">재생 중인 발화 행 자동 포커스</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">검색 & 필터</div>
+            <div class="notice success">
+              <span class="notice-icon">✓</span>
+              키워드 검색: 발화 텍스트 내 키워드 하이라이트 표시. 화자 필터: 드롭다운으로 특정 화자 발화만 표시. 두 필터 조합 적용 가능.
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-06 화자 프로필 ████ -->
+    <section class="screen-section" id="p06">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-06</div>
+            <div class="sc-title">화자 프로필 설정</div>
+            <div class="sc-purpose">팀 멤버 음성 등록, 화자 자동 이름 매핑 관리 (Phase 2)</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag amber">Phase 2</span>
+            <span class="tag">라우트: /app/settings/speakers</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임</div>
+            <div class="wireframe">┌──────────────────────────────────────────────────────────────┐
+│  설정 > 화자 프로필                    [+ 화자 등록]           │
+├──────────────────────────────────────────────────────────────┤
+│                                                               │
+│  ── 등록된 화자 ──────────────────────────────────────────   │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │  👤 Gen (김모카)           음성 샘플: 3개  [편집] [삭제] │   │
+│  │  마지막 인식: 2026-04-11 · 정확도: 94%                 │   │
+│  ├──────────────────────────────────────────────────────┤   │
+│  │  👤 박팀장                 음성 샘플: 2개  [편집] [삭제] │   │
+│  │  마지막 인식: 2026-04-09 · 정확도: 88%                 │   │
+│  └──────────────────────────────────────────────────────┘   │
+│                                                               │
+│  ── 음성 샘플 등록 방법 ─────────────────────────────────    │
+│  ○ 회의록에서 발화 구간 선택하여 등록                         │
+│  ○ 직접 음성 녹음 (최소 30초)                                │
+│                                                               │
+│  ── 자동 매핑 설정 ─────────────────────────────────────    │
+│  [✅ 새 회의에 자동으로 화자 이름 적용]                       │
+│  신뢰도 임계값: [──●───] 80%                                  │
+└──────────────────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="notice warn">
+            <span class="notice-icon">⚠</span>
+            Phase 2 기능입니다. MVP에서는 메뉴 노출 없이 준비 중 상태로 처리. 화자 이름은 회의록 상세(P-04)에서 수동 편집만 가능.
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">핵심 기술 요구사항</div>
+            <div class="comp-list">
+              <div class="comp-item">
+                <div class="comp-dot"></div>
+                <div><div class="comp-name">음성 임베딩 저장</div><div class="comp-desc">pyannote.audio speaker embedding → pgvector 저장 (256차원)</div></div>
+              </div>
+              <div class="comp-item">
+                <div class="comp-dot green"></div>
+                <div><div class="comp-name">코사인 유사도 매핑</div><div class="comp-desc">새 회의 화자 임베딩과 기존 프로필 비교, 임계값 이상 시 자동 매핑</div></div>
+              </div>
+              <div class="comp-item">
+                <div class="comp-dot amber"></div>
+                <div><div class="comp-name">최소 음성 샘플</div><div class="comp-desc">정확한 인식을 위해 최소 2개 이상 샘플 권장</div></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ████ P-07 내보내기 모달 ████ -->
+    <section class="screen-section" id="p07">
+      <div class="back-btn" onclick="navigate('overview')">← 전체 목록으로</div>
+      <div class="screen-card">
+        <div class="sc-header">
+          <div>
+            <div class="sc-id-badge">P-07</div>
+            <div class="sc-title">내보내기 모달</div>
+            <div class="sc-purpose">회의록을 다양한 포맷으로 내보내거나 외부 서비스에 공유</div>
+          </div>
+          <div class="sc-tags">
+            <span class="tag blue">모달</span>
+            <span class="tag green">MVP 포함</span>
+            <span class="tag purple">외부 연동</span>
+          </div>
+        </div>
+        <div class="sc-body">
+
+          <div class="spec-block">
+            <div class="spec-label">와이어프레임</div>
+            <div class="wireframe">┌────────────────────────────────────────────────┐
+│  회의록 내보내기                          [✕]  │
+├────────────────────────────────────────────────┤
+│                                                │
+│  ── 다운로드 ────────────────────────────────  │
+│                                                │
+│  ┌────────────────────┐  ┌────────────────┐   │
+│  │  📄 Markdown       │  │  📑 PDF        │   │
+│  │  .md 파일 다운로드  │  │  인쇄용 PDF    │   │
+│  │  [다운로드]         │  │  [다운로드]    │   │
+│  └────────────────────┘  └────────────────┘   │
+│                                                │
+│  ── 공유 ───────────────────────────────────   │
+│                                                │
+│  ┌────────────────────┐  ┌────────────────┐   │
+│  │  🔗 링크 공유       │  │  💬 Slack      │   │
+│  │  읽기 전용 URL      │  │  채널 선택 후  │   │
+│  │  [링크 복사]        │  │  공유 [연결 →] │   │  ← Phase 2
+│  └────────────────────┘  └────────────────┘   │
+│                                                │
+│  ┌────────────────────┐  ┌────────────────┐   │
+│  │  📓 Notion         │  │  📋 Jira       │   │
+│  │  페이지로 내보내기  │  │  이슈 생성     │   │
+│  │  [연결 →] Phase2   │  │  [연결 →] P2   │   │  ← Phase 2
+│  └────────────────────┘  └────────────────┘   │
+│                                                │
+│  ── 내보내기 옵션 ──────────────────────────   │
+│  [✅ 요약 포함] [✅ 결정사항] [✅ 액션아이템] │
+│  [□  원문 타임라인 전체 포함]                  │
+│                                                │
+└────────────────────────────────────────────────┘</div>
+          </div>
+
+          <div class="two-col">
+            <div class="spec-block">
+              <div class="spec-label">MVP 포함 기능</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">Markdown 다운로드</div><div class="comp-desc">GET /meetings/{id}/export?format=markdown 호출</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">PDF 다운로드</div><div class="comp-desc">GET /meetings/{id}/export?format=pdf 호출</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot green"></div>
+                  <div><div class="comp-name">링크 공유</div><div class="comp-desc">읽기 전용 URL 생성 + 클립보드 복사</div></div>
+                </div>
+              </div>
+            </div>
+            <div class="spec-block">
+              <div class="spec-label">Phase 2 예정 기능</div>
+              <div class="comp-list">
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">Slack 연동</div><div class="comp-desc">OAuth 후 채널 선택, POST /export/slack</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">Notion 연동</div><div class="comp-desc">OAuth 후 페이지 선택, POST /export/notion</div></div>
+                </div>
+                <div class="comp-item">
+                  <div class="comp-dot amber"></div>
+                  <div><div class="comp-name">Jira 연동</div><div class="comp-desc">액션아이템 → Jira 이슈 자동 생성</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">링크 공유 스펙</div>
+            <div class="notice info">
+              <span class="notice-icon">ℹ</span>
+              공유 링크는 읽기 전용으로, 로그인 없이 접근 가능. 만료 기간 설정 옵션 (없음 / 7일 / 30일). URL 형식: meetnote.gencrew.ai/share/{token}
+            </div>
+          </div>
+
+          <div class="spec-block">
+            <div class="spec-label">내보내기 내용 옵션</div>
+            <table class="state-table">
+              <tr><th>옵션</th><th>기본값</th><th>설명</th></tr>
+              <tr><td>요약 포함</td><td>✅ ON</td><td>AI 생성 회의 요약 섹션</td></tr>
+              <tr><td>결정사항</td><td>✅ ON</td><td>결정사항 목록</td></tr>
+              <tr><td>액션아이템</td><td>✅ ON</td><td>담당자, 기한 포함</td></tr>
+              <tr><td>원문 전체</td><td>□ OFF</td><td>화자별 전체 발화 내용 (긴 문서)</td></tr>
+              <tr><td>키워드</td><td>✅ ON</td><td>AI 추출 키워드 태그</td></tr>
+            </table>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+  </div><!-- /content -->
+</main>
+</div><!-- /shell -->
+
+<script>
+const pages = {
+  overview: '전체 화면 목록',
+  p01: 'P-01 · 대시보드',
+  p02: 'P-02 · 새 회의 업로드',
+  p03: 'P-03 · 처리 상태 스트리밍',
+  p04: 'P-04 · 회의록 상세',
+  p05: 'P-05 · 원문 타임라인',
+  p06: 'P-06 · 화자 프로필 설정',
+  p07: 'P-07 · 내보내기 모달',
+};
+
+function navigate(target) {
+  // sections
+  document.querySelectorAll('.screen-section').forEach(s => s.classList.remove('active'));
+  document.getElementById(target).classList.add('active');
+  // nav
+  document.querySelectorAll('.nav-item').forEach(n => {
+    n.classList.toggle('active', n.dataset.target === target);
+  });
+  // breadcrumb
+  document.getElementById('breadcrumb-current').textContent = pages[target] || target;
+  // scroll to top
+  document.querySelector('.main').scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => navigate(item.dataset.target));
+});
+</script>
+</body>
+</html>

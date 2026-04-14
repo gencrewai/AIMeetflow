@@ -20,6 +20,12 @@ export interface StorageProvider {
   getDownloadUrl(key: string, ttl: number): Promise<string>
 
   /**
+   * Upload a buffer directly to storage (server-side proxy upload).
+   * Used when the browser cannot PUT to the presigned URL due to CORS.
+   */
+  uploadBuffer(key: string, buffer: Buffer, contentType: string): Promise<void>
+
+  /**
    * Delete an object by key. Idempotent — should not throw if the key is missing.
    */
   delete(key: string): Promise<void>

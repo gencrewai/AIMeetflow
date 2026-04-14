@@ -4,20 +4,37 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 
+/**
+ * PiiSanitizerService — single entry point for any text destined for an LLM.
+ *
+ * S6 (G007): regex-based PII masking implemented for:
+ *   - email addresses              (RFC 5321 subset)
+ *   - Korean phone numbers         (+82 and 0-prefixed, with optional separators)
+ *   - Korean resident registration numbers (RRN — 6-digit hyphen 7-digit)
+ *
+ * Keep in sync with apps/api/src/common/pii-sanitizer/pii-sanitizer.service.ts
+ */
 @Injectable()
 export class PiiSanitizerService {
   private readonly logger = new Logger(PiiSanitizerService.name);
 
+  // Email: standard RFC 5321 local-part @ domain TLD pattern
+  private static readonly EMAIL_REGEX =
+    /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g;
+
+  // Korean phone: +82 or 0 prefix, area code 1-2 digits, subscriber 3-4 digits,
+  // last 4 digits, optional separators (hyphen / dot / space)
+  private static readonly PHONE_REGEX =
+    /(\+82|0)\d{1,2}[\-.\s]?\d{3,4}[\-.\s]?\d{4}/g;
+
+  // Korean RRN: 6-digit birth date (optional separator) 7-digit checksum block
+  private static readonly RRN_REGEX = /\d{6}[\-\s]?\d{7}/g;
+
   /**
-   * Strip personally identifiable information from arbitrary text before it
-   * is shipped to an LLM provider.
+   * Sanitize a string before sending to an LLM.
+   * Replaces known PII patterns with opaque placeholders.
    *
-   * S1 stub: returns the input unchanged. The contract (single LLM-input
-   * choke point) is what matters for S1; the masking implementation lands
-   * with the real LLM provider integration.
-   *
-   * FIXME(G007/S2): implement regex masking for emails / phone numbers / names
-   * (and unicode-aware variants), plus a deny-list of project-specific tokens.
+   * Synchronous — callers cannot accidentally forget to await.
    */
   sanitize(text: string): string {
     if (typeof text !== 'string') {
@@ -25,7 +42,10 @@ export class PiiSanitizerService {
       this.logger.warn('sanitize() called with non-string input — coercing to empty');
       return '';
     }
-    // S1: passthrough. Future versions return a masked copy.
-    return text;
+
+    return text
+      .replace(PiiSanitizerService.EMAIL_REGEX, '[EMAIL]')
+      .replace(PiiSanitizerService.PHONE_REGEX, '[PHONE]')
+      .replace(PiiSanitizerService.RRN_REGEX, '[RRN]');
   }
 }

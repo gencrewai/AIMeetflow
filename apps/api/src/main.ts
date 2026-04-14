@@ -4,6 +4,8 @@ import 'reflect-metadata'
 // is configured with ignoreEnvFile:true, so this is the only place env values
 // enter the process. dotenv default override:false is fine here because
 // process.env is still empty at this point.
+// Also note: Nest's ConfigModule runs too late for env validation — it's
+// instantiated after NestFactory, which runs after EnvSchema.safeParse below.
 import 'dotenv/config'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -77,6 +79,7 @@ if (!envParse.success) {
 import { NestFactory } from '@nestjs/core'
 import { Logger, ValidationPipe } from '@nestjs/common'
 import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express'
+import { WsAdapter } from '@nestjs/platform-ws'
 import express from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
@@ -85,18 +88,26 @@ import { AppModule } from './app.module'
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap')
   const server = express()
+  const isProduction = process.env.NODE_ENV === 'production'
   const app = await NestFactory.create<NestExpressApplication>(
     AppModule,
     new ExpressAdapter(server),
     {
-      // FIXME(S2): switch to a structured logger (pino) and integrate with audit trail
-      logger: ['log', 'warn', 'error', 'debug', 'verbose']
+      logger: isProduction
+        ? ['error', 'warn', 'log']
+        : ['log', 'warn', 'error', 'debug', 'verbose']
     }
   )
 
-  // Explicit body parser size limit (NestJS auto-registers express.json by
-  // default, but without an explicit limit). 1mb matches the request body
-  // ceiling we want for S2 — audio uploads use a separate multipart route.
+  // JSON / form body: 1 MB ceiling for normal API calls.
+  // Audio proxy upload (/audio/:id/upload) receives raw binary — we attach a
+  // larger raw body parser BEFORE the JSON parser so it takes precedence on
+  // that route. Express router matches first-registered middleware per path.
+  const audioUploadLimitMb = Number(process.env.UPLOAD_MAX_SIZE_MB ?? 500)
+  app.use(
+    /^\/audio\/[^/]+\/upload$/,
+    express.raw({ type: '*/*', limit: `${audioUploadLimitMb}mb` })
+  )
   app.use(express.json({ limit: '1mb' }))
   app.use(express.urlencoded({ extended: true, limit: '1mb' }))
 
@@ -121,9 +132,14 @@ async function bootstrap(): Promise<void> {
   app.enableCors({
     origin: corsOrigin,
     credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization']
   })
+
+  // WebSocket adapter — required for @WebSocketGateway with the raw ws library.
+  // Must be installed AFTER enableCors() so the HTTP upgrade handshake
+  // inherits the same CORS origin setting.
+  app.useWebSocketAdapter(new WsAdapter(app))
 
   const port = Number(process.env.PORT ?? 4030)
   await app.listen(port)

@@ -21,6 +21,12 @@ export class S3Provider implements StorageProvider {
     )
   }
 
+  async uploadBuffer(_key: string, _buffer: Buffer, _contentType: string): Promise<void> {
+    throw new Error(
+      'FIXME(S2): implement with @aws-sdk/client-s3 (production S3 PutObject)'
+    )
+  }
+
   async delete(_key: string): Promise<void> {
     throw new Error(
       'FIXME(S2): implement with @aws-sdk/client-s3 (production S3 DeleteObject)'

@@ -1,7 +1,7 @@
 // meetflow — Prisma schema
 // -------------------------------------------------------------
-// S2 scope: users + meetings only. audio_assets, processing_jobs,
-// audit_logs are INTENT.md-planned but deferred to S3+.
+// Scope: users, meetings, audio_assets (S3). processing_jobs and
+// audit_logs remain deferred to later slices.
 //
 // Rules:
 //   - Every FK column MUST have an @@index (02-code Hard Bans)
@@ -38,6 +38,13 @@ enum MeetingLanguage {
   en
 }
 
+enum AudioStatus {
+  pending
+  uploaded
+  verified
+  failed
+}
+
 model User {
   id           String   @id @default(uuid()) @db.Uuid
   email        String   @unique
@@ -48,7 +55,9 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at")
 
   // No soft-delete on User in S2 — GDPR erasure is FIXME(G005)
-  meetings Meeting[]
+  meetings   Meeting[]
+  shareLinks ShareLink[]
+  auditLogs  AuditLog[]
 
   @@map("users")
 }
@@ -64,10 +73,158 @@ model Meeting {
   updatedAt   DateTime        @updatedAt @map("updated_at")
   deletedAt   DateTime?       @map("deleted_at")
 
-  owner User @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  owner              User                @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  audioAssets        AudioAsset[]
+  speakers           Speaker[]
+  transcriptVersions TranscriptVersion[]
+  transcriptSegments TranscriptSegment[]
+  summaries          MeetingSummary[]
+  shareLinks         ShareLink[]
 
   @@index([ownerId])
   @@index([deletedAt])
   @@index([ownerId, deletedAt])
   @@map("meetings")
+}
+
+enum SpeakerStatus {
+  auto
+  renamed
+  merged
+
+  @@map("speaker_status")
+}
+
+model Speaker {
+  id          String        @id @default(uuid()) @db.Uuid
+  meetingId   String        @map("meeting_id") @db.Uuid
+  label       String        @db.VarChar(50)
+  displayName String?       @map("display_name") @db.VarChar(100)
+  status      SpeakerStatus @default(auto)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  meeting  Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  segments TranscriptSegment[]
+
+  @@index([meetingId])
+  @@map("speakers")
+}
+
+model TranscriptVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  meetingId String   @map("meeting_id") @db.Uuid
+  version   Int      @default(1)
+  isCurrent Boolean  @default(true) @map("is_current")
+  editedBy  String?  @map("edited_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  meeting   Meeting             @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  segments  TranscriptSegment[]
+  summaries MeetingSummary[]
+
+  @@index([meetingId])
+  @@index([meetingId, isCurrent])
+  @@index([editedBy])
+  @@map("transcript_versions")
+}
+
+model TranscriptSegment {
+  id        String   @id @default(uuid()) @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  meetingId String   @map("meeting_id") @db.Uuid
+  speakerId String?  @map("speaker_id") @db.Uuid
+  startMs   Int      @map("start_ms")
+  endMs     Int      @map("end_ms")
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  version TranscriptVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  meeting Meeting           @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  speaker Speaker?          @relation(fields: [speakerId], references: [id], onDelete: SetNull)
+
+  @@index([versionId])
+  @@index([meetingId])
+  @@index([speakerId])
+  @@map("transcript_segments")
+}
+
+model MeetingSummary {
+  id                  String   @id @default(uuid()) @db.Uuid
+  meetingId           String   @map("meeting_id") @db.Uuid
+  transcriptVersionId String   @map("transcript_version_id") @db.Uuid
+  summary             String
+  decisions           String[]
+  actionItems         String[] @map("action_items")
+  isOutdated          Boolean  @default(false) @map("is_outdated")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  meeting           Meeting           @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  transcriptVersion TranscriptVersion @relation(fields: [transcriptVersionId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@index([transcriptVersionId])
+  @@map("meeting_summaries")
+}
+
+model AudioAsset {
+  id          String      @id @default(uuid()) @db.Uuid
+  meetingId   String      @map("meeting_id") @db.Uuid
+  storageKey  String      @unique @map("storage_key")
+  contentType String      @map("content_type") @db.VarChar(64)
+  sizeBytes   BigInt      @map("size_bytes")
+  durationMs  Int?        @map("duration_ms")
+  status      AudioStatus @default(pending)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@map("audio_assets")
+}
+
+// ── S10: Share Links ──────────────────────────────────────────────────────
+enum SharePermission {
+  view
+  comment
+}
+
+model ShareLink {
+  id         String          @id @default(uuid()) @db.Uuid
+  meetingId  String          @map("meeting_id") @db.Uuid
+  token      String          @unique @db.VarChar(64)
+  permission SharePermission @default(view)
+  expiresAt  DateTime?       @map("expires_at")
+  revokedAt  DateTime?       @map("revoked_at")
+  createdBy  String          @map("created_by") @db.Uuid
+  createdAt  DateTime        @default(now()) @map("created_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  creator User    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([meetingId])
+  @@index([token])
+  @@index([createdBy])
+  @@map("share_links")
+}
+
+// ── S12: Audit Logs ─────────────────────────────────────────────────────
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  action     String   @db.VarChar(100)
+  resource   String   @db.VarChar(100)
+  resourceId String?  @map("resource_id") @db.Uuid
+  metadata   Json?
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
 }

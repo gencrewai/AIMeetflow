@@ -6,6 +6,7 @@ export const TranscriptSegmentSchema = z.object({
   meeting_id: IdSchema,
   version: z.number().int().min(1),
   speaker_id: IdSchema.nullable(),
+  speaker_label: z.string().nullable().optional(),
   start_ms: z.number().int().nonnegative(),
   end_ms: z.number().int().positive(),
   text: z.string()
@@ -33,3 +34,15 @@ export const SpeakerSchema = z.object({
   status: SpeakerStatusSchema
 })
 export type Speaker = z.infer<typeof SpeakerSchema>
+
+// ── S9: Transcript editing ──────────────────────────────────────────────────
+export const EditTranscriptSegmentSchema = z.object({
+  segment_id: IdSchema,
+  text: z.string().min(1)
+})
+export type EditTranscriptSegment = z.infer<typeof EditTranscriptSegmentSchema>
+
+export const EditTranscriptRequestSchema = z.object({
+  segments: z.array(EditTranscriptSegmentSchema).min(1)
+})
+export type EditTranscriptRequest = z.infer<typeof EditTranscriptRequestSchema>

@@ -57,3 +57,18 @@ infra/data/
 
 # Transient marker created by .claude/hooks/require-smoke-after-controller-edit.mjs
 .claude/needs-smoke
+
+# Claude Code local-only files
+.claude/worktrees/
+.claude/settings.local.json
+
+# Playwright MCP (local browser automation config)
+.playwright-mcp/
+
+# Local-only screenshots (dev iteration artifacts)
+meeting-detail-*.png
+
+# Local convenience scripts (Windows)
+dev-start.bat
+start.bat
+stop.bat

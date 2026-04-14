@@ -1,10 +1,29 @@
 import type {
+  AdminUserResponse,
+  AuditLogQuery,
+  AuditLogResponse,
   CreateMeetingRequest,
+  CreateShareLinkRequest,
+  EditTranscriptRequest,
   ListMeetingsQuery,
   LoginRequest,
   MeetingResponse,
+  MeetingSummary,
+  PaginationQuery,
+  PaginationResponse,
+  RequestUploadUrl,
+  SearchRequest,
+  SearchResponse,
+  ShareLinkResponse,
+  SharedMeetingResponse,
   SignupRequest,
+  SpeakerResponse,
   TokenResponse,
+  UpdateMeetingRequest,
+  UpdateProfileRequest,
+  UpdateUserRoleRequest,
+  UploadUrlResponse,
+  UserProfileResponse,
   UserResponse,
 } from '@meetflow/shared-types';
 
@@ -18,6 +37,14 @@ let onUnauthorized: (() => void) | null = null;
 
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+export function getApiBase(): string {
+  return API_BASE;
 }
 
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
@@ -148,6 +175,24 @@ interface SignupResponseBody {
   user: UserResponse;
 }
 
+export interface TranscriptSegment {
+  start_ms: number;
+  end_ms: number;
+  text: string;
+  speaker_id: string | null;
+  speaker_label: string | null;
+}
+
+export interface TranscriptResponse {
+  version_id: string;
+  segments: TranscriptSegment[];
+}
+
+export interface SummaryResponse {
+  data: MeetingSummary | null;
+  status: 'ready' | 'pending';
+}
+
 interface LoginResponseBody {
   tokens: TokenResponse;
   user: UserResponse;
@@ -180,7 +225,117 @@ export const api = {
     get: (id: string) => request<MeetingResponse>(`meetings/${id}`),
     create: (body: CreateMeetingRequest) =>
       request<MeetingResponse>('meetings', { method: 'POST', body }),
+    update: (id: string, body: UpdateMeetingRequest) =>
+      request<MeetingResponse>(`meetings/${id}`, { method: 'PATCH', body }),
     remove: (id: string) =>
       request<void>(`meetings/${id}`, { method: 'DELETE' }),
+    getTranscript: (id: string) =>
+      request<TranscriptResponse | null>(`meetings/${id}/transcript`),
+    getSummary: (id: string) =>
+      request<SummaryResponse>(`meetings/${id}/summary`),
+    getSpeakers: (id: string) =>
+      request<SpeakerResponse[]>(`meetings/${id}/speakers`),
+    editTranscript: (id: string, body: EditTranscriptRequest) =>
+      request<TranscriptResponse>(`meetings/${id}/transcript`, { method: 'PATCH', body }),
+  },
+  audio: {
+    requestUploadUrl: (body: RequestUploadUrl) =>
+      request<UploadUrlResponse>('audio/upload-url', { method: 'POST', body }),
+    proxyUpload: (audioId: string, blob: Blob, contentType: string) =>
+      proxyUploadToApi(`audio/${audioId}/upload`, blob, contentType),
+    startTranscribe: (audioId: string) =>
+      request<{ jobId: string }>(`audio/${audioId}/transcribe`, { method: 'POST' }),
+  },
+  users: {
+    getProfile: () =>
+      request<UserProfileResponse>('users/me'),
+    updateProfile: (body: UpdateProfileRequest) =>
+      request<UserProfileResponse>('users/me', { method: 'PATCH', body }),
+  },
+  shares: {
+    create: (meetingId: string, body: CreateShareLinkRequest) =>
+      request<ShareLinkResponse>(`meetings/${meetingId}/shares`, { method: 'POST', body }),
+    list: (meetingId: string) =>
+      request<ShareLinkResponse[]>(`meetings/${meetingId}/shares`),
+    revoke: (linkId: string) =>
+      request<void>(`shares/${linkId}`, { method: 'DELETE' }),
+    getShared: (token: string) =>
+      request<SharedMeetingResponse>(`shared/${token}`),
+  },
+  search: {
+    query: (params: SearchRequest) =>
+      request<SearchResponse>('search', {
+        query: {
+          q: params.q,
+          type: params.type,
+          from: params.from,
+          to: params.to,
+          page: params.page,
+          limit: params.limit,
+        },
+      }),
+  },
+  admin: {
+    listUsers: (query?: Partial<PaginationQuery>) =>
+      request<PaginationResponse<AdminUserResponse>>('admin/users', {
+        query: { page: query?.page, limit: query?.limit },
+      }),
+    updateUserRole: (userId: string, body: UpdateUserRoleRequest) =>
+      request<AdminUserResponse>(`admin/users/${userId}/role`, { method: 'PATCH', body }),
+    listAuditLogs: (query?: Partial<AuditLogQuery>) =>
+      request<PaginationResponse<AuditLogResponse>>('admin/audit-logs', {
+        query: {
+          page: query?.page,
+          limit: query?.limit,
+          user_id: query?.user_id,
+          action: query?.action,
+          resource: query?.resource,
+          from: query?.from,
+          to: query?.to,
+        },
+      }),
   },
 };
+
+/**
+ * Direct PUT to a presigned storage URL. Uses bare fetch — no Authorization
+ * header (the presigned URL is pre-authenticated) and no credentials.
+ * NOTE: May fail in local dev due to MinIO CORS. Use proxyUploadToApi instead.
+ */
+export async function uploadToStorage(
+  uploadUrl: string,
+  file: Blob,
+  contentType: string,
+): Promise<void> {
+  const response = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': contentType },
+    body: file,
+  });
+  if (!response.ok) {
+    throw new Error(`storage upload failed: ${response.status}`);
+  }
+}
+
+/**
+ * Upload audio through the API server (CORS-safe proxy).
+ * The API server streams the bytes to object storage server-side.
+ */
+async function proxyUploadToApi(
+  path: string,
+  blob: Blob,
+  contentType: string,
+): Promise<void> {
+  const headers: Record<string, string> = { 'Content-Type': contentType };
+  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+  const response = await fetch(buildUrl(path), {
+    method: 'PUT',
+    credentials: 'include',
+    headers,
+    body: blob,
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => '');
+    throw new Error(`upload failed (${response.status}): ${text}`);
+  }
+}

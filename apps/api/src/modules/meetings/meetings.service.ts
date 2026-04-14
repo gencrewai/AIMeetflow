@@ -1,10 +1,34 @@
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import type {
   CreateMeetingRequest,
+  EditTranscriptRequest,
   ListMeetingsQuery,
-  MeetingResponse
+  MeetingResponse,
+  MeetingSummary,
+  SpeakerResponse,
+  UpdateMeetingRequest
 } from '@meetflow/shared-types'
 import { MeetingsRepository } from './meetings.repository'
+import { TranscriptsRepository } from '../transcripts/transcripts.repository'
+import { PrismaService } from '../../prisma/prisma.service'
+
+export interface TranscriptSegmentResponse {
+  start_ms: number
+  end_ms: number
+  text: string
+  speaker_id: string | null
+  speaker_label: string | null
+}
+
+export interface TranscriptResponse {
+  version_id: string
+  segments: TranscriptSegmentResponse[]
+}
+
+export interface SummaryResponse {
+  data: MeetingSummary | null
+  status: 'ready' | 'pending'
+}
 
 /**
  * Meetings service — domain orchestration for meeting CRUD.
@@ -19,7 +43,11 @@ import { MeetingsRepository } from './meetings.repository'
  */
 @Injectable()
 export class MeetingsService {
-  constructor(private readonly repo: MeetingsRepository) {}
+  constructor(
+    private readonly repo: MeetingsRepository,
+    private readonly transcripts: TranscriptsRepository,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async create(ownerId: string, input: CreateMeetingRequest): Promise<MeetingResponse> {
     return this.repo.create({
@@ -47,10 +75,172 @@ export class MeetingsService {
     return meeting
   }
 
+  async update(id: string, ownerId: string, input: UpdateMeetingRequest): Promise<MeetingResponse> {
+    const updated = await this.repo.update(id, ownerId, {
+      title: input.title,
+      language: input.language
+    })
+    if (!updated) {
+      throw new NotFoundException(`meeting not found: ${id}`)
+    }
+    return updated
+  }
+
   async softDelete(id: string, ownerId: string): Promise<void> {
     const ok = await this.repo.softDelete(id, ownerId)
     if (!ok) {
       throw new NotFoundException(`meeting not found: ${id}`)
+    }
+  }
+
+  async getSummary(meetingId: string, ownerId: string): Promise<SummaryResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const row = await this.prisma.meetingSummary.findFirst({
+      where: { meetingId },
+      orderBy: { createdAt: 'desc' }
+    })
+
+    if (!row) {
+      return { data: null, status: 'pending' }
+    }
+
+    return {
+      data: {
+        id: row.id,
+        meeting_id: row.meetingId,
+        transcript_version_id: row.transcriptVersionId,
+        summary: row.summary,
+        decisions: row.decisions,
+        action_items: row.actionItems,
+        is_outdated: row.isOutdated,
+        created_at: row.createdAt.toISOString(),
+        updated_at: row.updatedAt.toISOString(),
+      },
+      status: 'ready',
+    }
+  }
+
+  async getSpeakers(meetingId: string, ownerId: string): Promise<SpeakerResponse[]> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const rows = await this.prisma.speaker.findMany({
+      where: { meetingId },
+      orderBy: { createdAt: 'asc' }
+    })
+
+    return rows.map((r) => ({
+      id: r.id,
+      meeting_id: r.meetingId,
+      label: r.label,
+      display_name: r.displayName ?? null,
+      status: r.status,
+      created_at: r.createdAt.toISOString(),
+    }))
+  }
+
+  async editTranscript(
+    meetingId: string,
+    ownerId: string,
+    input: EditTranscriptRequest
+  ): Promise<TranscriptResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const currentVersion = await this.transcripts.findCurrentVersion(meetingId)
+    if (!currentVersion) {
+      throw new BadRequestException('no transcript version exists for this meeting')
+    }
+
+    // Validate all segment_ids belong to the current version
+    const segmentIds = new Set(currentVersion.segments.map(s => s.id))
+    for (const edit of input.segments) {
+      if (!segmentIds.has(edit.segment_id)) {
+        throw new BadRequestException(`segment not found in current version: ${edit.segment_id}`)
+      }
+    }
+
+    const editMap = new Map(input.segments.map(s => [s.segment_id, s.text]))
+    const newVersion = currentVersion.version + 1
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Mark old version not current
+      await tx.transcriptVersion.update({
+        where: { id: currentVersion.id },
+        data: { isCurrent: false }
+      })
+
+      // Create new version
+      const created = await tx.transcriptVersion.create({
+        data: {
+          meetingId,
+          version: newVersion,
+          isCurrent: true,
+          editedBy: ownerId,
+        }
+      })
+
+      // Copy segments with text replacements
+      const segmentData = currentVersion.segments.map(seg => ({
+        versionId: created.id,
+        meetingId,
+        speakerId: seg.speakerId ?? null,
+        startMs: seg.startMs,
+        endMs: seg.endMs,
+        text: editMap.get(seg.id) ?? seg.text,
+      }))
+
+      await tx.transcriptSegment.createMany({ data: segmentData })
+
+      // Mark summaries outdated
+      await tx.meetingSummary.updateMany({
+        where: { meetingId },
+        data: { isOutdated: true }
+      })
+
+      // Fetch the created version with segments
+      return tx.transcriptVersion.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          segments: {
+            orderBy: { startMs: 'asc' },
+            include: { speaker: true }
+          }
+        }
+      })
+    })
+
+    return {
+      version_id: result.id,
+      segments: result.segments.map(s => ({
+        start_ms: s.startMs,
+        end_ms: s.endMs,
+        text: s.text,
+        speaker_id: s.speakerId ?? null,
+        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+      })),
+    }
+  }
+
+  async getTranscript(meetingId: string, ownerId: string): Promise<TranscriptResponse | null> {
+    // Ownership check first
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const version = await this.transcripts.findCurrentVersion(meetingId)
+    if (!version) return null
+
+    return {
+      version_id: version.id,
+      segments: version.segments.map((s) => ({
+        start_ms: s.startMs,
+        end_ms: s.endMs,
+        text: s.text,
+        speaker_id: s.speakerId ?? null,
+        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+      })),
     }
   }
 }

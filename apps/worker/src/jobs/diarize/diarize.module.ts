@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { DiarizeProcessor, DIARIZE_QUEUE } from './diarize.processor';
 import { DiarizeService } from './diarize.service';
 import { DIARIZE_ADAPTER } from './diarize.adapter';
 import { StubDiarizeAdapter } from './stub-diarize.adapter';
+import { SilenceDiarizeAdapter } from './silence-diarize.adapter';
 
 @Module({
   imports: [
@@ -14,10 +16,24 @@ import { StubDiarizeAdapter } from './stub-diarize.adapter';
   providers: [
     DiarizeProcessor,
     DiarizeService,
-    // FIXME(S2): swap StubDiarizeAdapter for the real provider via DIARIZE_PROVIDER.
+    // SilenceDiarizeAdapter needs PrismaService (loaded from global PrismaModule).
+    // Explicitly declare it here so the factory can reference it.
+    SilenceDiarizeAdapter,
+    StubDiarizeAdapter,
     {
       provide: DIARIZE_ADAPTER,
-      useClass: StubDiarizeAdapter,
+      inject: [ConfigService, SilenceDiarizeAdapter, StubDiarizeAdapter],
+      useFactory: (
+        config: ConfigService,
+        silenceAdapter: SilenceDiarizeAdapter,
+        stubAdapter: StubDiarizeAdapter,
+      ) => {
+        const provider = config.get<string>('DIARIZE_PROVIDER') ?? 'stub';
+        if (provider === 'whisper-silence') {
+          return silenceAdapter;
+        }
+        return stubAdapter;
+      },
     },
   ],
 })

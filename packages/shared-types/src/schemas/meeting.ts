@@ -1,5 +1,29 @@
 import { z } from 'zod'
 import { IdSchema, TimestampSchema, PaginationQuerySchema } from './common'
+import { SpeakerStatusSchema } from './transcript'
+
+export const SpeakerResponseSchema = z.object({
+  id: z.string().uuid(),
+  meeting_id: z.string().uuid(),
+  label: z.string(),
+  display_name: z.string().nullable(),
+  status: SpeakerStatusSchema,
+  created_at: z.string(),
+})
+export type SpeakerResponse = z.infer<typeof SpeakerResponseSchema>
+
+export const MeetingSummarySchema = z.object({
+  id: z.string().uuid(),
+  meeting_id: z.string().uuid(),
+  transcript_version_id: z.string().uuid(),
+  summary: z.string(),
+  decisions: z.array(z.string()),
+  action_items: z.array(z.string()),
+  is_outdated: z.boolean(),
+  created_at: z.string(),
+  updated_at: z.string(),
+})
+export type MeetingSummary = z.infer<typeof MeetingSummarySchema>
 
 export const MeetingStatusSchema = z.enum([
   'draft',
@@ -32,6 +56,12 @@ export const MeetingResponseSchema = z.object({
   scheduled_at: TimestampSchema.nullable()
 })
 export type MeetingResponse = z.infer<typeof MeetingResponseSchema>
+
+export const UpdateMeetingRequestSchema = z.object({
+  title: z.string().min(1).max(200).optional(),
+  language: MeetingLanguageSchema.optional()
+})
+export type UpdateMeetingRequest = z.infer<typeof UpdateMeetingRequestSchema>
 
 export const ListMeetingsQuerySchema = PaginationQuerySchema.extend({
   status: MeetingStatusSchema.optional(),

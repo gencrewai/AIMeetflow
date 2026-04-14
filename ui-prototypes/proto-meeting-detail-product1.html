@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>meetflow — Product 스타일</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  /* ─────────────────────────────────────────
+     TOKENS — dark / light
+     Gemini / Railway 스타일 elevation 시스템
+  ───────────────────────────────────────── */
+  :root[data-theme="dark"] {
+    --bg:              #111113;
+    --e1:              rgba(255,255,255,0.03);   /* elevation 1 */
+    --e2:              rgba(255,255,255,0.06);   /* elevation 2 */
+    --e3:              rgba(255,255,255,0.10);   /* elevation 3 */
+    --border:          rgba(255,255,255,0.07);
+    --border-subtle:   rgba(255,255,255,0.04);
+    --text-hi:         rgba(255,255,255,0.92);
+    --text-mid:        rgba(255,255,255,0.52);
+    --text-lo:         rgba(255,255,255,0.24);
+    --accent:          #7c5af5;
+    --accent-hover:    #6b48e8;
+    --accent-glow:     rgba(124,90,245,0.18);
+    --accent-subtle:   rgba(124,90,245,0.10);
+    --green:           #30c87c;
+    --green-subtle:    rgba(48,200,124,0.12);
+    --red:             #f05858;
+    --red-subtle:      rgba(240,88,88,0.10);
+    --amber:           #f0a840;
+    --shadow-card:     0 0 0 1px rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.20);
+    --shadow-float:    0 8px 28px rgba(0,0,0,0.36), 0 0 0 1px rgba(255,255,255,0.05);
+    --radius:          14px;
+  }
+
+  :root[data-theme="light"] {
+    --bg:              #f5f5f7;
+    --e1:              #ffffff;
+    --e2:              #f9f9fb;
+    --e3:              #f2f2f5;
+    --border:          rgba(0,0,0,0.08);
+    --border-subtle:   rgba(0,0,0,0.05);
+    --text-hi:         rgba(0,0,0,0.88);
+    --text-mid:        rgba(0,0,0,0.48);
+    --text-lo:         rgba(0,0,0,0.28);
+    --accent:          #6644e8;
+    --accent-hover:    #5534d8;
+    --accent-glow:     rgba(102,68,232,0.12);
+    --accent-subtle:   rgba(102,68,232,0.07);
+    --green:           #28a86c;
+    --green-subtle:    rgba(40,168,108,0.08);
+    --red:             #e04848;
+    --red-subtle:      rgba(224,72,72,0.08);
+    --amber:           #c88428;
+    --shadow-card:     0 0 0 1px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.06);
+    --shadow-float:    0 8px 32px rgba(0,0,0,0.14), 0 0 0 1px rgba(0,0,0,0.06);
+    --radius:          14px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Geist', -apple-system, sans-serif;
+    font-feature-settings: "ss01", "cv05";
+    -webkit-font-smoothing: antialiased;
+    background: var(--bg);
+    color: var(--text-hi);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ─────────────────────────────────────────
+     LAYOUT — nav strip + content
+  ───────────────────────────────────────── */
+  .shell {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* ─────────────────────────────────────────
+     SIDEBAR — Claude 패턴 (접힘 56px / 펼침 240px)
+  ───────────────────────────────────────── */
+  .sidebar {
+    width: 240px;
+    min-width: 240px;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--border-subtle);
+    padding: 12px 10px;
+    overflow: hidden;
+    transition: width 0.22s cubic-bezier(0.4,0,0.2,1),
+                min-width 0.22s cubic-bezier(0.4,0,0.2,1);
+    scrollbar-width: none;
+  }
+  .sidebar::-webkit-scrollbar { display: none; }
+  .sidebar.collapsed { width: 56px; min-width: 56px; }
+
+  /* 로고 행 */
+  .sidebar-logo-row {
+    display: flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 4px;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+    gap: 8px;
+    position: relative;
+  }
+
+  .sidebar-logo-icon {
+    color: var(--accent);
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .sidebar-logo-text {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--text-hi);
+    white-space: nowrap;
+    overflow: hidden;
+    opacity: 1;
+    transition: opacity 0.15s ease 0.05s;
+    flex: 1;
+    min-width: 0;
+  }
+  .sidebar.collapsed .sidebar-logo-text { opacity: 0; pointer-events: none; }
+
+  .sidebar-toggle {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-lo);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.12s, color 0.12s, opacity 0.15s ease 0.05s;
+  }
+  .sidebar-toggle:hover { background: var(--e3); color: var(--text-mid); }
+  .sidebar-toggle svg { transition: transform 0.22s cubic-bezier(0.4,0,0.2,1); }
+  .sidebar.collapsed .sidebar-toggle { opacity: 0; pointer-events: none; }
+
+  /* 접혔을 때 아이콘만 남는 토글 — 항상 노출 */
+  .sidebar-toggle-collapsed {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-lo);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.12s, color 0.12s;
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.15s ease;
+  }
+  .sidebar-toggle-collapsed:hover { background: var(--e2); color: var(--text-mid); }
+  .sidebar.collapsed .sidebar-toggle-collapsed { opacity: 1; pointer-events: auto; }
+
+  /* nav 아이템 — 접힘/펼침 공용 */
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    color: var(--text-lo);
+    text-decoration: none;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .nav-item:hover { background: var(--e2); color: var(--text-mid); }
+  .nav-item.active { background: var(--accent-subtle); color: var(--accent); }
+
+  .nav-item-icon {
+    width: 20px;
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .nav-item-label {
+    font-size: 13px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 1;
+    transition: opacity 0.15s ease 0.05s;
+  }
+  .sidebar.collapsed .nav-item-label { opacity: 0; }
+
+  /* 섹션 구분 */
+  .sidebar-section-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+    padding: 14px 8px 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    opacity: 1;
+    transition: opacity 0.15s ease 0.05s;
+    flex-shrink: 0;
+  }
+  .sidebar.collapsed .sidebar-section-label { opacity: 0; }
+
+  /* 미팅 아이템 */
+  .meeting-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: background 0.1s;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .meeting-item:hover { background: var(--e2); }
+  .meeting-item.active { background: var(--e3); }
+
+  .meeting-item-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .meeting-item-name {
+    flex: 1;
+    font-size: 12.5px;
+    color: var(--text-mid);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.4;
+    opacity: 1;
+    transition: opacity 0.15s ease 0.05s;
+  }
+  .meeting-item.active .meeting-item-name { color: var(--text-hi); }
+  .sidebar.collapsed .meeting-item-name { opacity: 0; }
+
+  .nav-spacer { flex: 1; }
+
+  .nav-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--accent-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+    margin: 4px 4px 0;
+  }
+
+  /* ─────────────────────────────────────────
+     MAIN — 넓은 여백, 카드가 공간 위에 떠있는 느낌
+  ───────────────────────────────────────── */
+  .main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  /* 제목 + 상태가 페이지 위에 직접 올라와 있는 느낌 */
+  .page-head {
+    padding: 28px 36px 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .page-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .breadcrumb {
+    font-size: 11.5px;
+    color: var(--text-lo);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+  }
+
+  .page-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .page-title {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    color: var(--text-hi);
+    background: transparent;
+    border: none;
+    outline: none;
+    font-family: inherit;
+    cursor: text;
+    padding: 0;
+    min-width: 0;
+    transition: opacity 0.1s;
+  }
+  .page-title:hover { opacity: 0.8; }
+  .page-title:focus { opacity: 1; }
+
+  /* 상태 pill — 경계선 없이 배경색만 */
+  .state-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 10.5px;
+    font-weight: 500;
+  }
+  .state-pill-dot { width: 5px; height: 5px; border-radius: 50%; }
+  .state-draft  { background: var(--e2); color: var(--text-mid); }
+  .state-ready  { background: var(--green-subtle); color: var(--green); }
+  .state-active { background: var(--accent-subtle); color: var(--accent); }
+  .state-fail   { background: var(--red-subtle); color: var(--red); }
+
+  /* 탭 바 — underline 스타일 */
+  .tab-bar {
+    display: flex;
+    align-items: flex-end;
+    gap: 0;
+    padding: 20px 36px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-lo);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: color 0.1s, border-color 0.1s;
+    margin-bottom: -1px;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text-mid); }
+  .tab.active {
+    color: var(--text-hi);
+    border-bottom-color: var(--accent);
+  }
+
+  /* ─────────────────────────────────────────
+     CONTENT — 넉넉한 여백, 카드가 떠있는 느낌
+  ───────────────────────────────────────── */
+  .content-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px 36px 40px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  .content-grid {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 20px;
+    max-width: 1080px;
+  }
+
+  /* 카드 — border 없이 shadow로 elevation 표현 */
+  .card {
+    background: var(--e1);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    overflow: hidden;
+  }
+
+  .card-body {
+    padding: 24px;
+  }
+
+  /* 녹음 카드 — 상태 변화를 glow로 */
+  .card.recording {
+    box-shadow: var(--shadow-card), 0 0 0 1px var(--accent), 0 0 24px var(--accent-glow);
+  }
+
+  /* 섹션 제목 */
+  .card-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+    margin-bottom: 16px;
+  }
+
+  /* 녹음 컨트롤 */
+  .rec-area {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .rec-hint {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-mid);
+  }
+
+  /* 웨이브폼 */
+  .waveform {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 3px;
+    height: 48px;
+  }
+  .wave-bar {
+    width: 3px;
+    border-radius: 99px;
+    background: var(--accent);
+    opacity: 0.7;
+    transition: height 80ms ease-out;
+  }
+
+  .rec-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  /* 버튼 — 더 크고 여유있게 */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: none;
+    border-radius: 10px;
+    height: 38px;
+    padding: 0 18px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: opacity 0.12s, transform 0.08s, box-shadow 0.12s;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-accent {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 2px 12px var(--accent-glow);
+  }
+  .btn-accent:hover { opacity: 0.88; }
+
+  .btn-stop {
+    background: var(--e3);
+    color: var(--red);
+  }
+  .btn-stop:hover { opacity: 0.8; }
+
+  .btn-ghost {
+    background: var(--e2);
+    color: var(--text-mid);
+  }
+  .btn-ghost:hover { background: var(--e3); color: var(--text-hi); }
+
+  .btn-upload {
+    width: 100%;
+    justify-content: center;
+    background: var(--e2);
+    color: var(--text-mid);
+    border-radius: 10px;
+    height: 40px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: none;
+  }
+  .btn-upload:hover { background: var(--e3); color: var(--text-hi); }
+
+  .rec-timer {
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+    color: var(--text-hi);
+  }
+
+  .rec-live {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--green);
+    font-weight: 500;
+  }
+  .rec-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse-live 1.4s ease-in-out infinite;
+  }
+
+  @keyframes pulse-live {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.8); }
+  }
+
+  /* 드롭존 */
+  .drop-zone {
+    border: 1.5px dashed var(--border);
+    border-radius: 12px;
+    padding: 36px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .drop-zone:hover, .drop-zone.drag-over {
+    background: var(--accent-subtle);
+    border-color: var(--accent);
+  }
+  .drop-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: var(--e3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-mid);
+    transition: background 0.15s, color 0.15s;
+  }
+  .drop-zone:hover .drop-icon { background: var(--accent); color: #fff; }
+  .drop-title { font-size: 14px; font-weight: 500; color: var(--text-hi); }
+  .drop-sub { font-size: 12px; color: var(--text-lo); }
+
+  /* 진행 바 */
+  .progress-wrap { padding: 4px 0; }
+  .progress-row { display: flex; justify-content: space-between; margin-bottom: 8px; }
+  .progress-label-text { font-size: 12.5px; color: var(--text-mid); }
+  .progress-pct-text { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--accent); }
+  .progress-track {
+    height: 4px;
+    border-radius: 99px;
+    background: var(--e3);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.4s ease, background 0.3s;
+    background: var(--accent);
+  }
+  .progress-steps { display: flex; }
+  .step-item { flex: 1; display: flex; align-items: center; }
+  .step-label { flex: 1; text-align: center; font-size: 10px; font-weight: 500; }
+  .step-line { width: 10px; height: 1px; flex-shrink: 0; }
+  .step-done { color: var(--green); }
+  .step-active { color: var(--accent); }
+  .step-pending { color: var(--text-lo); }
+
+  /* 오류 */
+  .error-card {
+    background: var(--red-subtle);
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--red);
+  }
+
+  /* ─────────────────────────────────────────
+     TRANSCRIPT AREA
+  ───────────────────────────────────────── */
+  .transcript-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .tx-segment {
+    display: flex;
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .tx-segment:last-child { border-bottom: none; }
+
+  .tx-time {
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-lo);
+    min-width: 32px;
+    padding-top: 3px;
+    flex-shrink: 0;
+    line-height: 1.75;
+  }
+
+  .tx-body { flex: 1; min-width: 0; }
+
+  .tx-speaker {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-mid);
+    margin-bottom: 3px;
+    letter-spacing: 0.01em;
+  }
+
+  .tx-text {
+    font-size: 14.5px;
+    line-height: 1.75;
+    color: var(--text-hi);
+    word-break: keep-all;
+  }
+
+  .tx-partial {
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--text-lo);
+    font-style: italic;
+  }
+
+  /* ─────────────────────────────────────────
+     RIGHT PANEL
+  ───────────────────────────────────────── */
+  .side-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .side-card {
+    background: var(--e1);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    padding: 20px;
+  }
+
+  .side-title {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+    margin-bottom: 14px;
+  }
+
+  .info-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .info-key { color: var(--text-lo); min-width: 44px; flex-shrink: 0; padding-top: 1px; }
+  .info-val { color: var(--text-mid); line-height: 1.5; }
+
+  .action-list { display: flex; flex-direction: column; gap: 8px; }
+  .action-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-mid);
+  }
+  .check-box {
+    width: 15px;
+    height: 15px;
+    border-radius: 4px;
+    border: 1.5px solid var(--border);
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .check-box.done {
+    background: var(--green);
+    border-color: var(--green);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .check-box.done::after {
+    content: '';
+    width: 7px;
+    height: 5px;
+    border-left: 1.5px solid #fff;
+    border-bottom: 1.5px solid #fff;
+    transform: rotate(-45deg) translateY(-1px);
+  }
+
+  .summary-body {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-mid);
+    word-break: keep-all;
+  }
+
+  .kw-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .kw-tag {
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 500;
+    background: var(--e3);
+    color: var(--text-mid);
+  }
+
+  .export-row { display: flex; gap: 6px; margin-top: 2px; }
+  .btn-export {
+    flex: 1;
+    justify-content: center;
+    border: none;
+    border-radius: 8px;
+    height: 30px;
+    background: var(--e2);
+    color: var(--text-mid);
+    font-size: 11.5px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+  }
+  .btn-export:hover { background: var(--e3); color: var(--text-hi); }
+
+  /* ─────────────────────────────────────────
+     LANG TOGGLE
+  ───────────────────────────────────────── */
+  .lang-toggle {
+    display: flex;
+    background: var(--e2);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .lang-btn {
+    border: none;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.1s, color 0.1s;
+  }
+  .lang-btn.active { background: var(--e3); color: var(--text-hi); }
+  .lang-btn:not(.active) { background: transparent; color: var(--text-lo); }
+  .lang-btn:not(.active):hover { color: var(--text-mid); }
+
+  /* ─────────────────────────────────────────
+     DEV BAR
+  ───────────────────────────────────────── */
+  .dev-bar {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    z-index: 100;
+    background: var(--e2);
+    box-shadow: var(--shadow-float);
+    border-radius: 12px;
+    padding: 7px 12px;
+  }
+
+  .dev-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+    margin: 0 2px;
+  }
+
+  .dev-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-lo);
+    margin-right: 2px;
+  }
+
+  .theme-pill {
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-mid);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+  }
+  .theme-pill:hover { background: var(--e3); color: var(--text-hi); }
+  .theme-pill.active { background: var(--e3); color: var(--text-hi); }
+
+  .demo-btn {
+    padding: 4px 10px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    color: var(--text-lo);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    transition: background 0.1s, color 0.1s;
+    white-space: nowrap;
+  }
+  .demo-btn:hover { background: var(--e3); color: var(--text-hi); }
+
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <!-- Sidebar — 접힘 56px / 펼침 240px -->
+  <nav class="sidebar" id="sidebar">
+
+    <!-- 로고 행: 심볼 + 텍스트 + 토글 -->
+    <div class="sidebar-logo-row">
+      <!-- 접혔을 때 토글 (아이콘 위치에 고정) -->
+      <div class="sidebar-toggle-collapsed" onclick="togglePanel()" title="사이드바 열기">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <rect x="1" y="1" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M5 1v12" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M8 5l2 2-2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <!-- 로고 심볼 -->
+      <div class="sidebar-logo-icon">
+        <svg width="17" height="19" viewBox="0 0 18 20" fill="none">
+          <rect x="5.5" y="1" width="7" height="11" rx="3.5" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M1.5 9.5a7.5 7.5 0 0 0 15 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="9" y1="17" x2="9" y2="19.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="6" y1="19.5" x2="12" y2="19.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <!-- 로고 텍스트 -->
+      <span class="sidebar-logo-text">meetflow</span>
+      <!-- 펼쳐졌을 때 토글 -->
+      <div class="sidebar-toggle" id="panel-toggle-btn" onclick="togglePanel()" title="사이드바 접기">
+        <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+          <rect x="1" y="1" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M5 1v12" stroke="currentColor" stroke-width="1.2"/>
+          <path d="M3 5l-2 2 2 2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+
+    <!-- 네비 아이템 -->
+    <a class="nav-item active" href="#" title="미팅">
+      <span class="nav-item-icon">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+          <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="nav-item-label">미팅</span>
+    </a>
+    <a class="nav-item" href="#" title="검색">
+      <span class="nav-item-icon">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M11 11l3 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="nav-item-label">검색</span>
+    </a>
+    <a class="nav-item" href="#" title="설정">
+      <span class="nav-item-icon">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+          <circle cx="8" cy="8" r="2.5" stroke="currentColor" stroke-width="1.3"/>
+          <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.53 11.53l1.42 1.42M3.05 12.95l1.42-1.42M11.53 4.47l1.42-1.42" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span class="nav-item-label">설정</span>
+    </a>
+
+    <!-- 미팅 목록 -->
+    <div class="sidebar-section-label">최근 미팅</div>
+
+    <a class="meeting-item active" href="#">
+      <span class="meeting-item-dot" style="background:var(--green);"></span>
+      <span class="meeting-item-name">2026-04-10 팀 스탠드업</span>
+    </a>
+    <a class="meeting-item" href="#">
+      <span class="meeting-item-dot" style="background:var(--accent);animation:pulse-live 1.4s infinite;"></span>
+      <span class="meeting-item-name">제품 로드맵 리뷰</span>
+    </a>
+    <a class="meeting-item" href="#">
+      <span class="meeting-item-dot" style="background:var(--green);"></span>
+      <span class="meeting-item-name">고객 인터뷰 세션</span>
+    </a>
+    <a class="meeting-item" href="#">
+      <span class="meeting-item-dot" style="background:var(--amber);"></span>
+      <span class="meeting-item-name">투자자 데모 준비</span>
+    </a>
+    <a class="meeting-item" href="#">
+      <span class="meeting-item-dot" style="background:var(--red);"></span>
+      <span class="meeting-item-name">Q1 회고</span>
+    </a>
+
+    <div class="nav-spacer"></div>
+    <div class="nav-avatar">KH</div>
+  </nav>
+
+  <!-- Main -->
+  <main class="main">
+
+    <!-- Page head — 제목이 카드 밖, 페이지 위에 직접 -->
+    <div class="page-head">
+      <div class="breadcrumb">
+        <span>미팅</span>
+        <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
+          <path d="M4 2l4 4-4 4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>2026-04-10</span>
+        <span class="state-pill state-draft" id="state-pill" style="margin-left:8px;">
+          <span class="state-pill-dot" id="state-dot" style="background:var(--text-lo);"></span>
+          <span id="state-text">초안</span>
+        </span>
+        <div class="lang-toggle" style="margin-left:auto;">
+          <button class="lang-btn active" onclick="setLang(this)">한국어</button>
+          <button class="lang-btn" onclick="setLang(this)">English</button>
+        </div>
+      </div>
+      <div class="page-title-wrap">
+        <input
+          class="page-title"
+          type="text"
+          value="팀 스탠드업"
+          aria-label="회의록 제목"
+        />
+      </div>
+    </div>
+
+    <!-- Tab bar -->
+    <div class="tab-bar">
+      <div class="tab active">전사</div>
+      <div class="tab">요약</div>
+      <div class="tab">액션 아이템</div>
+      <div class="tab">채팅</div>
+    </div>
+
+    <!-- Content -->
+    <div class="content-scroll">
+      <div class="content-grid">
+
+        <!-- Left: main recording / transcript -->
+        <div style="display:flex;flex-direction:column;gap:16px;">
+
+          <!-- Recording card (idle) -->
+          <div class="card" id="record-card">
+            <div class="card-body">
+              <p class="card-label">오디오 입력</p>
+              <div class="rec-area">
+                <p class="rec-hint" id="rec-hint">말하는 즉시 실시간으로 전사됩니다. 배경 소음은 자동으로 무시됩니다.</p>
+
+                <!-- 웨이브폼 (녹음 중에만) -->
+                <div class="waveform" id="waveform" style="display:none;"></div>
+
+                <!-- 컨트롤 -->
+                <div class="rec-controls">
+                  <!-- idle -->
+                  <div id="ctrl-idle">
+                    <button class="btn btn-accent" onclick="startRecording()">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                        <rect x="9" y="2" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/>
+                        <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                      </svg>
+                      녹음 시작
+                    </button>
+                  </div>
+
+                  <!-- connecting -->
+                  <div id="ctrl-connecting" style="display:none;">
+                    <button class="btn btn-accent" disabled style="opacity:0.6;">
+                      <svg style="animation:spin 1s linear infinite;" width="13" height="13" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2" stroke-opacity="0.3"/>
+                        <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                      </svg>
+                      연결 중...
+                    </button>
+                  </div>
+
+                  <!-- recording -->
+                  <div id="ctrl-recording" style="display:none;align-items:center;gap:14px;">
+                    <button class="btn btn-stop" onclick="stopRecording()">
+                      <svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor">
+                        <rect x="1.5" y="1.5" width="9" height="9" rx="2"/>
+                      </svg>
+                      중지
+                    </button>
+                    <span class="rec-timer" id="timer">00:00</span>
+                    <div class="rec-live">
+                      <span class="rec-live-dot"></span>
+                      전사 중
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upload card -->
+          <div class="card" id="upload-card">
+            <div class="card-body">
+              <p class="card-label">파일로 업로드</p>
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div class="drop-zone" id="drop-zone"
+                  ondragover="event.preventDefault();this.classList.add('drag-over')"
+                  ondragleave="this.classList.remove('drag-over')"
+                  ondrop="this.classList.remove('drag-over')"
+                  onclick="document.getElementById('file-input').click()">
+                  <div class="drop-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                      <path d="M12 16V8m0 0-3 3m3-3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                      <path d="M3 15a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-1a7 7 0 0 0-7-7h0a7 7 0 0 0-7 7v1Z" stroke="currentColor" stroke-width="1.6"/>
+                    </svg>
+                  </div>
+                  <p class="drop-title">드래그하거나 클릭해 파일 선택</p>
+                  <p class="drop-sub">WebM · WAV · MP3 · M4A — 최대 500MB</p>
+                  <input type="file" id="file-input" accept="audio/*" style="display:none;" />
+                </div>
+                <button class="btn-upload" onclick="simulateUpload()">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                    <path d="M12 16V8m0 0-3 3m3-3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path d="M3 15a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-1a7 7 0 0 0-7-7h0a7 7 0 0 0-7 7v1Z" stroke="currentColor" stroke-width="1.6"/>
+                  </svg>
+                  업로드 & 전사 시작
+                </button>
+
+                <!-- 진행 중 -->
+                <div class="progress-wrap" id="progress-section" style="display:none;">
+                  <div class="progress-row">
+                    <span class="progress-label-text" id="progress-label">처리 중</span>
+                    <span class="progress-pct-text" id="progress-pct">0%</span>
+                  </div>
+                  <div class="progress-track">
+                    <div class="progress-fill" id="progress-fill" style="width:0%;"></div>
+                  </div>
+                  <div class="progress-steps">
+                    <div class="step-item"><span class="step-label step-done">업로드</span><div class="step-line" style="background:var(--green);"></div></div>
+                    <div class="step-item"><span class="step-label step-done">대기</span><div class="step-line" style="background:var(--green);"></div></div>
+                    <div class="step-item"><span class="step-label step-active">처리</span><div class="step-line" style="background:var(--border);"></div></div>
+                    <div class="step-item"><span class="step-label step-pending">전사</span><div class="step-line" style="background:var(--border);"></div></div>
+                    <div class="step-item"><span class="step-label step-pending">완료</span></div>
+                  </div>
+                </div>
+
+                <!-- 오류 -->
+                <div class="error-card" id="error-section" style="display:none;">
+                  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style="flex-shrink:0;margin-top:1px;">
+                    <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.3"/>
+                    <path d="M8 5v3M8 10.5h.01" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  </svg>
+                  <span>업로드 중 오류가 발생했습니다. 파일 형식을 확인하고 다시 시도해주세요.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Realtime transcript (hidden) -->
+          <div class="card" id="realtime-card" style="display:none;">
+            <div class="card-body">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+                <span class="rec-live-dot"></span>
+                <span style="font-size:13px;font-weight:600;color:var(--text-hi);">실시간 전사 중</span>
+              </div>
+              <div class="transcript-scroll">
+                <div class="tx-segment">
+                  <span class="tx-time">00:00</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">김형준</div>
+                    <p class="tx-text">안녕하세요, 오늘 스탠드업 시작하겠습니다.</p>
+                  </div>
+                </div>
+                <div class="tx-segment">
+                  <span class="tx-time">00:08</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">김형준</div>
+                    <p class="tx-text">어제는 API 통합 작업을 완료했고, 오늘은 프론트엔드 연동을 진행할 예정입니다.</p>
+                  </div>
+                </div>
+                <div class="tx-segment">
+                  <span class="tx-time">00:29</span>
+                  <div class="tx-body">
+                    <p class="tx-partial">다음은 박지민님이 공유해 주실...</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Completed transcript (hidden) -->
+          <div class="card" id="completed-card" style="display:none;">
+            <div class="card-body">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+                <span style="font-size:13px;font-weight:600;color:var(--green);">전사 완료</span>
+                <span style="font-size:11.5px;color:var(--text-lo);">· 5개 세그먼트 · 0:44</span>
+              </div>
+              <div class="transcript-scroll">
+                <div class="tx-segment">
+                  <span class="tx-time">00:00</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">김형준</div>
+                    <p class="tx-text">안녕하세요, 오늘 스탠드업 시작하겠습니다.</p>
+                  </div>
+                </div>
+                <div class="tx-segment">
+                  <span class="tx-time">00:08</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">김형준</div>
+                    <p class="tx-text">어제는 API 통합 작업을 완료했고, 오늘은 프론트엔드 연동을 진행할 예정입니다.</p>
+                  </div>
+                </div>
+                <div class="tx-segment">
+                  <span class="tx-time">00:21</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">박지민</div>
+                    <p class="tx-text">현재 블로킹되는 이슈는 없습니다.</p>
+                  </div>
+                </div>
+                <div class="tx-segment">
+                  <span class="tx-time">00:29</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">박지민</div>
+                    <p class="tx-text">다음은 디자인 시스템 컴포넌트 정리를 마무리하고, 리뷰 요청을 올릴 예정입니다.</p>
+                  </div>
+                </div>
+                <div class="tx-segment">
+                  <span class="tx-time">00:44</span>
+                  <div class="tx-body">
+                    <div class="tx-speaker">이준서</div>
+                    <p class="tx-text">백엔드 팀과 소켓 인터페이스 스펙 맞추는 미팅이 오후 3시에 있습니다.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Right: side cards -->
+        <div class="side-stack">
+
+          <!-- 정보 -->
+          <div class="side-card">
+            <p class="side-title">정보</p>
+            <div class="info-row">
+              <span class="info-key">날짜</span>
+              <span class="info-val">2026-04-10</span>
+            </div>
+            <div class="info-row">
+              <span class="info-key">시간</span>
+              <span class="info-val">오전 10:00 · 23분</span>
+            </div>
+            <div class="info-row">
+              <span class="info-key">참석자</span>
+              <span class="info-val">김형준, 박지민, 이준서</span>
+            </div>
+          </div>
+
+          <!-- 요약 (완료 후 표시) -->
+          <div class="side-card" id="panel-summary" style="display:none;">
+            <p class="side-title">요약</p>
+            <p class="summary-body">팀 스탠드업에서 API 통합 완료 및 프론트엔드 연동 계획이 공유됐습니다. 오후 소켓 스펙 미팅 예정.</p>
+            <div class="kw-wrap">
+              <span class="kw-tag">API 통합</span>
+              <span class="kw-tag">프론트엔드</span>
+              <span class="kw-tag">소켓</span>
+            </div>
+          </div>
+
+          <!-- 액션 아이템 (완료 후 표시) -->
+          <div class="side-card" id="panel-actions" style="display:none;">
+            <p class="side-title">액션 아이템</p>
+            <div class="action-list">
+              <div class="action-item">
+                <div class="check-box done"></div>
+                <span>API 통합 완료 확인</span>
+              </div>
+              <div class="action-item">
+                <div class="check-box"></div>
+                <span>프론트엔드 연동 작업</span>
+              </div>
+              <div class="action-item">
+                <div class="check-box"></div>
+                <span>디자인 시스템 리뷰 요청</span>
+              </div>
+              <div class="action-item">
+                <div class="check-box"></div>
+                <span>오후 3시 소켓 스펙 미팅 참여</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 내보내기 -->
+          <div class="side-card">
+            <p class="side-title">내보내기</p>
+            <div class="export-row">
+              <button class="btn-export">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 12h10M8 3v7M5 7l3 3 3-3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                복사
+              </button>
+              <button class="btn-export">Notion</button>
+              <button class="btn-export">PDF</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Dev bar (하단 중앙) -->
+<div class="dev-bar">
+  <span class="dev-label">테마</span>
+  <button class="theme-pill active" id="pill-dark" onclick="setTheme('dark')">Dark</button>
+  <button class="theme-pill" id="pill-light" onclick="setTheme('light')">Light</button>
+  <div class="dev-sep"></div>
+  <button class="demo-btn" onclick="setDemoState('idle')">대기</button>
+  <button class="demo-btn" onclick="setDemoState('recording')">녹음</button>
+  <button class="demo-btn" onclick="setDemoState('processing')">처리</button>
+  <button class="demo-btn" onclick="setDemoState('completed')">완료</button>
+  <button class="demo-btn" onclick="setDemoState('error')">오류</button>
+</div>
+
+<script>
+  let recTimer = null, waveTimer = null, recSec = 0;
+
+  function setTheme(t) {
+    document.documentElement.setAttribute('data-theme', t);
+    document.querySelectorAll('.theme-pill').forEach(p => p.classList.remove('active'));
+    document.getElementById('pill-' + t)?.classList.add('active');
+  }
+
+  function setLang(btn) {
+    btn.closest('.lang-toggle').querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+
+  function setStatePill(state, text) {
+    const pill = document.getElementById('state-pill');
+    const dot  = document.getElementById('state-dot');
+    const lbl  = document.getElementById('state-text');
+    pill.className = 'state-pill';
+    lbl.textContent = text;
+    if (state === 'draft')   { pill.classList.add('state-draft');  dot.style.background = 'var(--text-lo)'; }
+    if (state === 'ready')   { pill.classList.add('state-ready');  dot.style.background = 'var(--green)'; }
+    if (state === 'active')  { pill.classList.add('state-active'); dot.style.background = 'var(--accent)'; }
+    if (state === 'fail')    { pill.classList.add('state-fail');   dot.style.background = 'var(--red)'; }
+  }
+
+  function buildWaveform() {
+    const wf = document.getElementById('waveform');
+    wf.innerHTML = '';
+    for (let i = 0; i < 28; i++) {
+      const b = document.createElement('div');
+      b.className = 'wave-bar';
+      b.style.height = '12%';
+      wf.appendChild(b);
+    }
+  }
+
+  function animateWave() {
+    document.querySelectorAll('.wave-bar').forEach(b => {
+      b.style.height = Math.round(10 + Math.random() * 80) + '%';
+    });
+  }
+
+  function startRecording() {
+    document.getElementById('ctrl-idle').style.display = 'none';
+    document.getElementById('ctrl-connecting').style.display = 'block';
+    setTimeout(() => {
+      document.getElementById('ctrl-connecting').style.display = 'none';
+      const cr = document.getElementById('ctrl-recording');
+      cr.style.display = 'flex';
+      document.getElementById('waveform').style.display = 'flex';
+      document.getElementById('record-card').classList.add('recording');
+      document.getElementById('realtime-card').style.display = 'block';
+      setStatePill('active', '녹음 중');
+      buildWaveform();
+      waveTimer = setInterval(animateWave, 90);
+      recTimer = setInterval(() => {
+        recSec++;
+        const m = String(Math.floor(recSec / 60)).padStart(2, '0');
+        const s = String(recSec % 60).padStart(2, '0');
+        document.getElementById('timer').textContent = m + ':' + s;
+      }, 1000);
+    }, 900);
+  }
+
+  function stopRecording() {
+    clearInterval(recTimer); clearInterval(waveTimer); recSec = 0;
+    document.getElementById('ctrl-recording').style.display = 'none';
+    document.getElementById('ctrl-idle').style.display = 'block';
+    document.getElementById('timer').textContent = '00:00';
+    document.getElementById('waveform').style.display = 'none';
+    document.getElementById('record-card').classList.remove('recording');
+    setStatePill('ready', '완료');
+  }
+
+  function simulateUpload() {
+    document.getElementById('progress-section').style.display = 'block';
+    document.getElementById('error-section').style.display = 'none';
+    setStatePill('active', '처리 중');
+    let pct = 0;
+    const iv = setInterval(() => {
+      pct += Math.floor(Math.random() * 10) + 4;
+      if (pct >= 100) { pct = 100; clearInterval(iv); onDone(); }
+      document.getElementById('progress-fill').style.width = pct + '%';
+      document.getElementById('progress-pct').textContent = pct + '%';
+    }, 260);
+  }
+
+  function onDone() {
+    document.getElementById('progress-label').textContent = '완료';
+    document.getElementById('progress-fill').style.background = 'var(--green)';
+    document.getElementById('progress-pct').textContent = '완료';
+    document.getElementById('progress-pct').style.color = 'var(--green)';
+    setStatePill('ready', '완료');
+    setTimeout(() => {
+      document.getElementById('upload-card').style.display = 'none';
+      document.getElementById('completed-card').style.display = 'block';
+      document.getElementById('panel-summary').style.display = 'block';
+      document.getElementById('panel-actions').style.display = 'block';
+    }, 400);
+  }
+
+  function resetAll() {
+    clearInterval(recTimer); clearInterval(waveTimer); recSec = 0;
+    document.getElementById('ctrl-idle').style.display = 'block';
+    document.getElementById('ctrl-connecting').style.display = 'none';
+    document.getElementById('ctrl-recording').style.display = 'none';
+    document.getElementById('timer').textContent = '00:00';
+    document.getElementById('waveform').style.display = 'none';
+    document.getElementById('record-card').classList.remove('recording');
+    document.getElementById('realtime-card').style.display = 'none';
+    document.getElementById('upload-card').style.display = 'block';
+    document.getElementById('completed-card').style.display = 'none';
+    document.getElementById('progress-section').style.display = 'none';
+    document.getElementById('error-section').style.display = 'none';
+    document.getElementById('panel-summary').style.display = 'none';
+    document.getElementById('panel-actions').style.display = 'none';
+    document.getElementById('progress-fill').style.background = 'var(--accent)';
+    document.getElementById('progress-fill').style.width = '0%';
+    document.getElementById('progress-pct').style.color = '';
+  }
+
+  function setDemoState(state) {
+    resetAll();
+    if (state === 'idle') {
+      setStatePill('draft', '초안');
+    } else if (state === 'recording') {
+      setStatePill('active', '녹음 중');
+      document.getElementById('ctrl-idle').style.display = 'none';
+      document.getElementById('ctrl-recording').style.display = 'flex';
+      document.getElementById('waveform').style.display = 'flex';
+      document.getElementById('record-card').classList.add('recording');
+      document.getElementById('realtime-card').style.display = 'block';
+      document.getElementById('timer').textContent = '01:23';
+      buildWaveform(); waveTimer = setInterval(animateWave, 90);
+    } else if (state === 'processing') {
+      setStatePill('active', '처리 중');
+      document.getElementById('progress-section').style.display = 'block';
+      document.getElementById('progress-fill').style.width = '58%';
+      document.getElementById('progress-pct').textContent = '58%';
+      document.getElementById('progress-label').textContent = '전사 중';
+    } else if (state === 'completed') {
+      setStatePill('ready', '완료');
+      document.getElementById('upload-card').style.display = 'none';
+      document.getElementById('completed-card').style.display = 'block';
+      document.getElementById('panel-summary').style.display = 'block';
+      document.getElementById('panel-actions').style.display = 'block';
+    } else if (state === 'error') {
+      setStatePill('fail', '실패');
+      document.getElementById('error-section').style.display = 'flex';
+    }
+  }
+
+  function togglePanel() {
+    const sidebar = document.getElementById('sidebar');
+    sidebar.classList.toggle('collapsed');
+  }
+</script>
+</body>
+</html>

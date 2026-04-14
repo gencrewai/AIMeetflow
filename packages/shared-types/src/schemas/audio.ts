@@ -24,6 +24,7 @@ export const RequestUploadUrlSchema = z.object({
 export type RequestUploadUrl = z.infer<typeof RequestUploadUrlSchema>
 
 export const UploadUrlResponseSchema = z.object({
+  audio_asset_id: IdSchema,
   upload_url: z.string().url(),
   storage_key: z.string(),
   expires_at: TimestampSchema

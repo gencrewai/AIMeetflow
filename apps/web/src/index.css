@@ -1,3 +1,72 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    /* Sidebar */
+    --sidebar-width: 260px;
+    --sidebar-bg: #0f1117;
+    --sidebar-border: #1e2130;
+    --sidebar-text: #8b93a7;
+    --sidebar-text-active: #f0f2f5;
+    --sidebar-item-hover: #1a1d2e;
+    --sidebar-item-active: #1e2440;
+    --sidebar-accent: #4f6ef7;
+
+    /* Main area */
+    --main-bg: #13151f;
+    --main-surface: #1a1d2e;
+    --main-surface-2: #212438;
+    --main-border: #252840;
+
+    /* Text */
+    --text-primary: #f0f2f5;
+    --text-secondary: #8b93a7;
+    --text-muted: #4e5568;
+
+    /* Accent / Brand */
+    --accent: #4f6ef7;
+    --accent-hover: #3d5ce5;
+    --accent-subtle: rgba(79, 110, 247, 0.12);
+
+    /* Status colors */
+    --status-pending: #f59e0b;
+    --status-done: #10b981;
+    --status-failed: #ef4444;
+
+    /* Input */
+    --input-bg: #0f1117;
+    --input-border: #252840;
+    --input-border-focus: #4f6ef7;
+
+    /* Scrollbar */
+    --scrollbar-thumb: #252840;
+    --scrollbar-track: transparent;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+
+  body {
+    background: var(--main-bg);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+}

@@ -11,4 +11,5 @@ export interface SummarizeJobData {
 export interface SummarizeJobResult {
   summary: string;
   actionItems: string[];
+  decisions?: string[];
 }
