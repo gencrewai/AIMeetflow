@@ -1,4 +1,10 @@
 import 'reflect-metadata'
+// Load apps/api/.env into process.env before any other code runs.
+// pnpm does not auto-load .env (verified 2026-04-15). AppModule's ConfigModule
+// is configured with ignoreEnvFile:true, so this is the only place env values
+// enter the process. dotenv default override:false is fine here because
+// process.env is still empty at this point.
+import 'dotenv/config'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sanitize process.env BEFORE NestFactory / ConfigModule / PrismaClient run.
