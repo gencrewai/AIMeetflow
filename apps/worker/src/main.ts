@@ -2,6 +2,8 @@
 // Worker bootstrap — NestJS standalone application context (no HTTP server).
 
 import 'reflect-metadata';
+// Load apps/worker/.env into process.env (pnpm does not auto-load .env, 2026-04-15).
+import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { Logger } from '@nestjs/common';
 import { INestApplicationContext } from '@nestjs/common';
