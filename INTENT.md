@@ -307,3 +307,27 @@ Kickoff 이후 planner가 차례로 분해/작업 단위화할 후보 (현재는
 - **관리자 행위는 전수 감사로그 기록**
 - **모든 외부 LLM 호출은 `PiiSanitizer` 단일 진입점을 통과해야 함** — G007 결정 전까지는 passthrough, 결정 후 마스킹 로직 추가 (security 권고, 선제 인터페이스 도입)
 - **에이전트는 `docs-plan/` 2개 파일 + `CLAUDE.md` + 본 INTENT.md만 읽는다** — 기타 리포 스캔 금지
+
+## 12. Idle 모드 자율 범위 (Idle Autonomy Policy)
+
+idle 모드에서 에이전트는 "가장 안전한 자율 판단"을 한다. 아래 항목은 **자체 게이트 없이 자율 실행**한다 — 사용자 명시 승인 요구 금지 (04-workflow idle 정의에 부합).
+
+### 자율 실행 (idle에서 사용자 승인 불필요)
+
+- **Feature 브랜치 첫 push** — `git push origin feature/{YYMMDD}-{desc}` (보호 브랜치 push가 아님, R0)
+- **PR 생성 (`feature/* → develop`)** — `gh pr create`는 R0, 머지가 아님. 04-workflow idle 표상 `→develop` 자동 허용
+- **로컬 DB 생성 (`createdb {project}_dev`)** — 사전 충돌 검사(`psql -l` grep) 후 없으면 자율 실행. drop/reset만 R2로 사람이.
+- **dev용 자체 생성 시크릿** — `openssl rand -hex 32` 등으로 무작위 생성하여 `.env.local`에 주입 (외부 노출 아님)
+- **GitHub org 멤버십/권한** — `gh` CLI 세션이 사전 인증돼있으면 `gh api` 자율 호출
+
+### 사람 게이트 유지 (R2, 모드 무관)
+
+- **develop/main 머지 버튼** (PR 생성은 자율, 머지는 사람)
+- **`prisma migrate reset`, `DROP`, `TRUNCATE` 등 R2 DB 명령** (07-db)
+- **외부 API 키 최초 발급** (OpenAI, Anthropic 등 — 사람이 keychain/`.env.local` 직접 주입)
+- **`.env`에 실제 외부 시크릿 기입** (03-security)
+
+### 운영 원칙
+
+- idle 모드에서 next 항목에 "사용자 결정 필요"를 남기지 않는다 — 막히면 가장 안전한 기본값(=보류·생략·대기)으로 자율 마감 후 SESSION.md에 사유 기록
+- 위 자율 항목을 사람 게이트로 격상하려면 INTENT.md §12를 명시 갱신해야 함 (운영자 자체 게이트 신설 금지)
