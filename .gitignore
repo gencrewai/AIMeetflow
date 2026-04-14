@@ -57,3 +57,13 @@ infra/data/
 
 # Transient marker created by .claude/hooks/require-smoke-after-controller-edit.mjs
 .claude/needs-smoke
+
+# Local Claude Code per-user settings (personal permission overrides)
+.claude/settings.local.json
+
+# Local developer convenience scripts (Windows batch — personal, OS-specific)
+*.bat
+
+# Ad-hoc screenshots left in repo root (e.g. from Playwright debugging)
+/meeting-detail-*.png
+/*.screenshot.png
