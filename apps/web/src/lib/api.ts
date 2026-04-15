@@ -246,6 +246,11 @@ export const api = {
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
     editTranscript: (id: string, body: EditTranscriptRequest) =>
       request<TranscriptResponse>(`meetings/${id}/transcript`, { method: 'PATCH', body }),
+    saveRealtimeTranscript: (id: string, sentences: string[]) =>
+      request<TranscriptResponse>(`meetings/${id}/realtime-transcript`, {
+        method: 'POST',
+        body: { sentences },
+      }),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>

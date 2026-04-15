@@ -242,6 +242,10 @@ function MeetingDetailPage(): JSX.Element {
     queryKey: ['meeting', meetingId],
     queryFn: () => api.meetings.get(meetingId!),
     enabled: !!meetingId,
+    // Poll every 3s until the meeting reaches 'ready' (backend transitions
+    // status in AudioEventsService#handleCompleted). Stop polling once ready
+    // to avoid wasted traffic.
+    refetchInterval: (query) => (query.state.data?.status === 'ready' ? false : 3000),
   });
 
   // Summary is now manually triggered via `summarizeMutation` below (POST
@@ -252,7 +256,7 @@ function MeetingDetailPage(): JSX.Element {
   const summaryQuery = useQuery({
     queryKey: ['meeting-summary', meetingId],
     queryFn: () => api.meetings.getSummary(meetingId!),
-    enabled: !!meetingId && meetingQuery.data?.status === 'ready',
+    enabled: !!meetingId && (meetingQuery.data?.status === 'ready' || transcript.length > 0),
     refetchInterval: (query) =>
       summaryRequested && query.state.data?.data == null ? 3000 : false,
   });
@@ -317,7 +321,29 @@ function MeetingDetailPage(): JSX.Element {
   };
 
   const stopRecording = (): void => {
+    // Snapshot sentences before rt.stop() tears down the session. The hook's
+    // state update is async, but `rt.sentences` is the committed array at
+    // this render — safe to read synchronously.
+    const captured = rt.sentences.slice();
     rt.stop();
+    if (meetingId && captured.length > 0) {
+      // Fire-and-forget persist so the UI doesn't block on the POST. Errors
+      // surface as a toast/error banner but do not throw (recording already
+      // succeeded; persisting the text is a best-effort follow-up).
+      void api.meetings
+        .saveRealtimeTranscript(meetingId, captured)
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+          void queryClient.invalidateQueries({ queryKey: ['meeting-transcript', meetingId] });
+        })
+        .catch((err) => {
+          setError(
+            err instanceof Error
+              ? `전사 저장 실패: ${err.message}`
+              : '전사 저장에 실패했습니다'
+          );
+        });
+    }
   };
 
   const recording = rt.recording;
@@ -602,7 +628,7 @@ function MeetingDetailPage(): JSX.Element {
                 review the transcript(s) first, especially in multi-file
                 meetings where each audio file produces its own transcript
                 but a single shared summary is generated on demand. */}
-            {meeting?.status === 'ready' && (() => {
+            {(meeting?.status === 'ready' || transcript.length > 0) && (() => {
               const summaryData = summaryQuery.data?.data;
               const isGenerating = summaryRequested && summaryData == null;
 
