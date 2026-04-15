@@ -141,7 +141,7 @@ function LoginPage(): JSX.Element {
               type="submit"
               disabled={isSubmitting || mutation.isPending}
               className="mt-1 w-full rounded-lg py-2.5 text-sm font-medium transition-all disabled:opacity-50"
-              style={{ background: 'var(--accent)', color: '#fff' }}
+              style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
               onMouseEnter={(e) => { if (!mutation.isPending) (e.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'; }}
               onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent)'; }}
             >

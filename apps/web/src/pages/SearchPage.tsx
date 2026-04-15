@@ -112,7 +112,7 @@ function SearchPage(): JSX.Element {
                 className="rounded-md px-3 py-1.5 text-xs font-medium transition-colors"
                 style={{
                   background: type === opt.value ? 'var(--accent)' : 'var(--main-surface)',
-                  color: type === opt.value ? '#fff' : 'var(--text-secondary)',
+                  color: type === opt.value ? 'var(--on-accent)' : 'var(--text-secondary)',
                   border: type === opt.value ? 'none' : '1px solid var(--main-border)',
                 }}
               >

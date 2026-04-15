@@ -314,7 +314,7 @@ function MeetingDetailPage(): JSX.Element {
               style={{
                 height: 38,
                 background: 'var(--accent)',
-                color: '#fff',
+                color: 'var(--on-accent)',
                 boxShadow: '0 2px 12px var(--accent-glow)',
                 border: 'none',
                 cursor: 'pointer',
@@ -333,7 +333,7 @@ function MeetingDetailPage(): JSX.Element {
               style={{
                 height: 38,
                 background: 'var(--accent)',
-                color: '#fff',
+                color: 'var(--on-accent)',
                 opacity: 0.6,
                 border: 'none',
               }}

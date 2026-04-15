@@ -151,7 +151,7 @@ function ProfileSection(): JSX.Element {
           type="submit"
           disabled={mutation.isPending || name.trim() === profile?.name}
           className="rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50"
-          style={{ background: 'var(--accent)', color: '#fff' }}
+          style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
         >
           {mutation.isPending ? '저장 중...' : '이름 변경'}
         </button>
@@ -282,7 +282,7 @@ function PasswordSection(): JSX.Element {
           type="submit"
           disabled={mutation.isPending || !currentPassword || !newPassword || mismatch}
           className="rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50"
-          style={{ background: 'var(--accent)', color: '#fff' }}
+          style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
         >
           {mutation.isPending ? '변경 중...' : '비밀번호 변경'}
         </button>

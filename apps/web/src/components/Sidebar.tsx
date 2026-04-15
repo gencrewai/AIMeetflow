@@ -8,14 +8,15 @@ import { useTheme } from '../contexts/ThemeContext';
 
 const MEETINGS_QUERY_KEY = ['meetings'] as const;
 
-const STATUS_DOT: Record<string, string> = {
-  draft: 'bg-slate-400',
-  recording: 'bg-blue-400 animate-pulse',
-  uploaded: 'bg-amber-400',
-  processing: 'bg-blue-400 animate-pulse',
-  ready: 'bg-emerald-400',
-  failed: 'bg-red-400',
+const STATUS_DOT: Record<string, { color: string; pulse: boolean }> = {
+  draft: { color: 'var(--text-muted)', pulse: false },
+  recording: { color: 'var(--accent)', pulse: true },
+  uploaded: { color: 'var(--amber)', pulse: false },
+  processing: { color: 'var(--accent)', pulse: true },
+  ready: { color: 'var(--green)', pulse: false },
+  failed: { color: 'var(--red)', pulse: false },
 };
+const STATUS_DOT_FALLBACK = { color: 'var(--text-muted)', pulse: false };
 
 // ---------- icons ----------
 function MeetingIcon({ active }: { active: boolean }): JSX.Element {
@@ -167,7 +168,18 @@ function MeetingRow({
         >
           <MeetingIcon active={isActive} />
           <span className="collapsible flex-1 truncate">{meeting.title}</span>
-          <span className={`collapsible h-1.5 w-1.5 flex-shrink-0 rounded-full ${STATUS_DOT[meeting.status] ?? 'bg-slate-400'}`} />
+          {(() => {
+            const dot = STATUS_DOT[meeting.status] ?? STATUS_DOT_FALLBACK;
+            return (
+              <span
+                className="collapsible h-1.5 w-1.5 flex-shrink-0 rounded-full"
+                style={{
+                  background: dot.color,
+                  animation: dot.pulse ? 'pulse-live 1.4s infinite' : undefined,
+                }}
+              />
+            );
+          })()}
         </Link>
       )}
 
