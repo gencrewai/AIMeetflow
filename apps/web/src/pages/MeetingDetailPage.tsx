@@ -736,16 +736,26 @@ function MeetingDetailPage(): JSX.Element {
 
         {/* Tab bar */}
         <div className="tab-bar">
-          {TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              className={`tab${activeTab === t.key ? ' active' : ''}`}
-              onClick={() => setActiveTab(t.key)}
-            >
-              {t.label}
-            </button>
-          ))}
+          {TABS.map((t) => {
+            const lockTabs = recording || connecting;
+            const isLocked = lockTabs && t.key !== 'transcript';
+            return (
+              <button
+                key={t.key}
+                type="button"
+                className={`tab${activeTab === t.key ? ' active' : ''}`}
+                onClick={() => {
+                  if (lockTabs) return;
+                  setActiveTab(t.key);
+                }}
+                disabled={isLocked}
+                title={isLocked ? '녹음 중에는 탭을 전환할 수 없습니다' : undefined}
+                style={isLocked ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
+              >
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Content */}
