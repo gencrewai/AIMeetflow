@@ -5,6 +5,7 @@ import type { MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow
 import { api, ApiError, type TranscriptSegment } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { AppLayout } from '../components/AppLayout';
+import { InlineUpload } from '../components/InlineUpload';
 
 // ─── types ───────────────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
@@ -233,8 +234,8 @@ function MeetingDetailPage(): JSX.Element {
   const [language, setLanguage] = useState<MeetingLanguage>('ko');
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
 
-  // realtime transcription (for in-page microphone recording; file uploads
-  // now go through the global UploadDialog on MeetingsPage/Sidebar).
+  // realtime transcription for in-page microphone recording. File uploads
+  // happen through InlineUpload below — both attach to the same meetingId.
   const rt = useRealtimeTranscription();
 
   const meetingQuery = useQuery<MeetingResponse, ApiError>({
@@ -279,9 +280,8 @@ function MeetingDetailPage(): JSX.Element {
     if (meetingQuery.data) setLanguage(meetingQuery.data.language);
   }, [meetingQuery.data]);
 
-  // Load persisted transcript on mount / when meeting becomes ready. Without
-  // this the page shows an empty transcript after the user returns from the
-  // UploadDialog-driven flow.
+  // Load persisted transcript on mount / when meeting becomes ready, so users
+  // returning to a completed meeting see segments without manual refresh.
   useEffect(() => {
     if (!meetingId) return;
     if (meetingQuery.data?.status !== 'ready') return;
@@ -301,12 +301,10 @@ function MeetingDetailPage(): JSX.Element {
     langMutation.mutate(lang);
   };
 
-  // Note: per-audio SSE progress subscription was removed with the inline
-  // drop-zone. Upload progress is now tracked inside UploadDialog on
-  // MeetingsPage/Sidebar. If a meeting is still mid-transcribe when the user
-  // lands here, the `meeting.status` poll (not shown) plus manual refresh
-  // will surface completion; a future iteration can re-wire SSE here per
-  // AudioAsset once the multi-file UI lists them.
+  // Note: per-audio SSE progress subscription is not wired here yet. Upload
+  // progress is shown inline by InlineUpload (per-file status). When a future
+  // iteration adds an AudioAsset list to the page, SSE per asset can be
+  // restored to surface transcribe progress beyond the upload step.
 
   // ── realtime recording flow ───────────────────────────────────────────────
   const startRecording = async (): Promise<void> => {
@@ -480,9 +478,19 @@ function MeetingDetailPage(): JSX.Element {
               </div>
             </section>
 
-            {/* Note: file uploads now happen via the global UploadDialog
-                (triggered from MeetingsPage or Sidebar). This page shows the
-                live recording controls + resulting transcripts + summary. */}
+            {/* Secondary input: file upload to the same Meeting.
+                Recording (above) is the primary action; uploads here attach
+                additional AudioAssets to this meetingId — never create a new
+                Meeting. Disabled while a live recording is in progress to
+                avoid concurrent transcribe pipelines on the same meeting. */}
+            {!recording && !connecting && (
+              <InlineUpload
+                meetingId={meetingId}
+                onFileFinished={() => {
+                  void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+                }}
+              />
+            )}
 
             {/* Error */}
             {error && (

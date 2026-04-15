@@ -5,7 +5,6 @@ import type { MeetingResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { UploadDialog } from './UploadDialog';
 
 const MEETINGS_QUERY_KEY = ['meetings'] as const;
 
@@ -188,8 +187,17 @@ export function Sidebar(): JSX.Element {
   const { logout, user } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
 
-  const [showUpload, setShowUpload] = useState(false);
   const [search, setSearch] = useState('');
+
+  // "새 회의" → immediately create an empty Meeting and route to its detail page
+  // (where the user can record live or upload files). Replaces the modal flow.
+  const createMutation = useMutation({
+    mutationFn: () => api.meetings.create({ title: '제목 없는 회의', language: 'ko' }),
+    onSuccess: (meeting) => {
+      void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
+      navigate(`/meetings/${meeting.id}`);
+    },
+  });
 
   const meetingsQuery = useQuery<MeetingResponse[], ApiError>({
     queryKey: MEETINGS_QUERY_KEY,
@@ -256,17 +264,18 @@ export function Sidebar(): JSX.Element {
       <div className="px-3 pt-3 pb-1">
         <button
           type="button"
-          onClick={() => setShowUpload(true)}
-          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors"
+          onClick={() => createMutation.mutate()}
+          disabled={createMutation.isPending}
+          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50"
           style={{
             background: 'var(--accent)',
-            color: '#fff',
+            color: 'var(--on-accent)',
           }}
         >
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
           </svg>
-          새 회의
+          {createMutation.isPending ? '생성 중…' : '새 회의'}
         </button>
       </div>
 
@@ -374,7 +383,6 @@ export function Sidebar(): JSX.Element {
         </button>
       </div>
 
-      <UploadDialog open={showUpload} onClose={() => setShowUpload(false)} />
     </aside>
   );
 }
