@@ -92,3 +92,51 @@
     pipe — kept, safe because no extra param decorators)
 - **Status**: Resolved (working tree, awaiting commit as part of S2 wrap-up)
 - **Casebook**: `docs/guide/AI_AGENT_FAILURE_CASEBOOK.md` Lesson 1, Lesson 2
+
+---
+
+## FAIL-003 — `git checkout -b <feature> origin/develop` silently sets develop as upstream → feature commits pushed directly to develop
+
+- **Symptom**: On 2026-04-15, two feature commits (`7b7b842 refactor(web): replace hardcoded colors with theme tokens`, `d24076b feat(web): sidebar restructure to match prototype (B-1)`) landed **directly on `origin/develop`** without a PR. `origin/develop` HEAD advanced from `880c09f` to `d24076b`. 01-git critical rule violated (no direct push to protected branches, PR gate bypassed, no human approval).
+- **Tried**:
+  1. `git log origin/develop..HEAD` showed 0 commits ahead → "feature branch is clean" illusion
+  2. `reviewer` agent approved the PR content but is read-only and cannot detect remote-ref divergence
+  3. Post-mortem: `gh api repos/.../branches/develop` confirmed develop HEAD = our feature commit SHA
+- **Root cause**: The branch was created with
+  ```
+  git checkout -b feature/260415-sidebar-main-proto-parity origin/develop
+  ```
+  Git's default behavior for `checkout -b <name> <remote-ref>` is to **set the new branch's upstream to that remote ref** (`branch.<name>.merge = refs/heads/develop`). A subsequent `git push` with no explicit refspec then pushes **HEAD → develop**, not HEAD → feature. The intent was to use `origin/develop` only as the **starting point** (base), not as the **tracking target**.
+- **Fix** (one-time, applied 2026-04-15):
+  - Decision: keep the commits on develop (option C — force-push recovery is R2 and the code itself was reviewer-APPROVED and destined for develop anyway). Recorded the rule violation in session + memory instead of rewriting history.
+  - Re-pointed the feature branch's upstream to itself:
+    ```
+    git branch --unset-upstream feature/260415-sidebar-main-proto-parity
+    git branch --set-upstream-to=origin/feature/260415-sidebar-main-proto-parity
+    ```
+- **Prevention check** (apply before every `checkout -b` from a remote base):
+  1. **Preferred branch creation pattern** — fork from remote ref but without upstream tracking:
+     ```
+     git fetch origin
+     git switch -c feature/<yymmdd>-<desc> --no-track origin/develop
+     ```
+     `--no-track` blocks the implicit upstream. First push must then be explicit:
+     ```
+     git push -u origin feature/<yymmdd>-<desc>
+     ```
+  2. **Alternative** — create from current HEAD after fetching + ff:
+     ```
+     git fetch origin && git checkout develop && git pull --ff-only
+     git checkout -b feature/<yymmdd>-<desc>   # no remote ref → no upstream set
+     ```
+  3. **Pre-push self-check** (add to agent workflow):
+     ```
+     git rev-parse --abbrev-ref --symbolic-full-name @{upstream}
+     ```
+     Must equal `origin/<current-branch-name>`. If it says `origin/develop` or `origin/main`, **abort push immediately** and run the `--unset-upstream` + `--set-upstream-to` fix above before retrying.
+  4. Builder agents: when running `git push` with no args, always verify upstream first. Prefer explicit `git push origin <branch>:<branch>` to make the target visible in logs.
+- **Where**:
+  - N/A (process/tooling rule, not a code location)
+  - Memory entry: `C:\Users\choa712\.claude\projects\d--dev-project-meetflow\memory\feedback_branch_upstream_trap.md`
+- **Status**: Resolved (rule documented + upstream re-pointed). Preventing recurrence via the `--no-track` convention above.
+- **Casebook**: candidate for cross-project lesson — `checkout -b <name> <remote-ref>` upstream trap affects any repo using PR-gated protected branches.
