@@ -11,23 +11,26 @@
 CREATE TYPE "SharePermission" AS ENUM ('view', 'comment');
 
 -- DropIndex
-DROP INDEX "idx_meeting_summaries_search";
+-- IF EXISTS: the next migration (20260413120000_add_fts_indexes) re-creates these indexes.
+-- On a fresh DB they don't exist yet, so the drops must be tolerant.
+DROP INDEX IF EXISTS "idx_meeting_summaries_search";
 
 -- DropIndex
-DROP INDEX "idx_meetings_search";
+DROP INDEX IF EXISTS "idx_meetings_search";
 
 -- DropIndex
-DROP INDEX "idx_transcript_segments_search";
+DROP INDEX IF EXISTS "idx_transcript_segments_search";
 
 -- AlterTable
-ALTER TABLE "meeting_summaries" DROP COLUMN "keywords",
-DROP COLUMN "search_vector";
+-- IF EXISTS: same reasoning — search_vector/keywords are re-added later.
+ALTER TABLE "meeting_summaries" DROP COLUMN IF EXISTS "keywords",
+DROP COLUMN IF EXISTS "search_vector";
 
 -- AlterTable
-ALTER TABLE "meetings" DROP COLUMN "search_vector";
+ALTER TABLE "meetings" DROP COLUMN IF EXISTS "search_vector";
 
 -- AlterTable
-ALTER TABLE "transcript_segments" DROP COLUMN "search_vector";
+ALTER TABLE "transcript_segments" DROP COLUMN IF EXISTS "search_vector";
 
 -- CreateTable
 CREATE TABLE "share_links" (

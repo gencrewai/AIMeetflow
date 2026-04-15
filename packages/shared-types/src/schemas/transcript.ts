@@ -46,3 +46,12 @@ export const EditTranscriptRequestSchema = z.object({
   segments: z.array(EditTranscriptSegmentSchema).min(1)
 })
 export type EditTranscriptRequest = z.infer<typeof EditTranscriptRequestSchema>
+
+// ── Realtime transcript persist (record-first flow) ─────────────────────────
+// POST /meetings/:id/realtime-transcript — persists the in-browser STT session
+// sentences as a new TranscriptVersion so summary/review works identically to
+// file-upload flows.
+export const RealtimeTranscriptRequestSchema = z.object({
+  sentences: z.array(z.string().min(1)).min(1).max(5000)
+})
+export type RealtimeTranscriptRequest = z.infer<typeof RealtimeTranscriptRequestSchema>

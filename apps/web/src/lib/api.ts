@@ -128,10 +128,14 @@ async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
 
   if (!response.ok) {
     const message =
-      (payload && typeof payload === 'object' && 'message' in payload
+      payload && typeof payload === 'object' && 'message' in payload
         ? String((payload as { message: unknown }).message)
-        : `Request failed with status ${response.status}`);
-    throw new ApiError(response.status, 'http_error', message, payload);
+        : `Request failed with status ${response.status}`;
+    const code =
+      payload && typeof payload === 'object' && 'code' in payload
+        ? String((payload as { code: unknown }).code)
+        : 'http_error';
+    throw new ApiError(response.status, code, message, payload);
   }
 
   return payload as T;
@@ -242,6 +246,11 @@ export const api = {
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
     editTranscript: (id: string, body: EditTranscriptRequest) =>
       request<TranscriptResponse>(`meetings/${id}/transcript`, { method: 'PATCH', body }),
+    saveRealtimeTranscript: (id: string, sentences: string[]) =>
+      request<TranscriptResponse>(`meetings/${id}/realtime-transcript`, {
+        method: 'POST',
+        body: { sentences },
+      }),
   },
   audio: {
     requestUploadUrl: (body: RequestUploadUrl) =>
@@ -341,6 +350,22 @@ async function proxyUploadToApi(
   });
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    throw new Error(`upload failed (${response.status}): ${text}`);
+    let payload: unknown = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = text;
+      }
+    }
+    const message =
+      payload && typeof payload === 'object' && 'message' in payload
+        ? String((payload as { message: unknown }).message)
+        : `upload failed (${response.status})`;
+    const code =
+      payload && typeof payload === 'object' && 'code' in payload
+        ? String((payload as { code: unknown }).code)
+        : 'http_error';
+    throw new ApiError(response.status, code, message, payload);
   }
 }
