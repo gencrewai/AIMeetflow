@@ -9,6 +9,7 @@ import { QueueEvents } from 'bullmq'
 import { Subject, filter, type Observable } from 'rxjs'
 import type { AudioStatus } from '@meetflow/shared-types'
 import { AudioAssetsRepository } from './audio.repository'
+import { MeetingsRepository } from '../meetings/meetings.repository'
 import { TRANSCRIBE_QUEUE } from './audio.queue'
 
 export interface AudioProgressEvent {
@@ -39,7 +40,8 @@ export class AudioEventsService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly assets: AudioAssetsRepository
+    private readonly assets: AudioAssetsRepository,
+    private readonly meetings: MeetingsRepository
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -94,6 +96,23 @@ export class AudioEventsService implements OnModuleInit, OnModuleDestroy {
     const audioId = this.jobToAsset.get(jobId)
     if (!audioId) return
     await this.setStatus(audioId, 'verified')
+
+    // Transition parent Meeting.status → 'ready' so the frontend (which polls
+    // the meeting) can unblock the summary/transcript UI. Wrapped in its own
+    // try/catch — audio verify must not fail because of a status update, and
+    // a missing/deleted meeting shouldn't crash the queue listener.
+    try {
+      const asset = await this.assets.findById(audioId)
+      if (asset?.meeting_id) {
+        await this.meetings.updateStatus(asset.meeting_id, 'ready')
+      }
+    } catch (err) {
+      this.logger.error(
+        `failed to transition Meeting to ready for audio ${audioId}`,
+        err instanceof Error ? err.stack : String(err)
+      )
+    }
+
     this.emit(jobId, { phase: 'completed', progress: 100 })
     this.jobToAsset.delete(jobId)
   }

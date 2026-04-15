@@ -100,6 +100,15 @@ export class MeetingsRepository {
     return result.count > 0
   }
 
+  /**
+   * System-level status transition (no ownership check). Used by the audio
+   * events pipeline to transition Meeting.status to 'ready' after transcribe
+   * completes. Caller must resolve meetingId from audioAsset.
+   */
+  async updateStatus(id: string, status: MeetingStatus): Promise<void> {
+    await this.prisma.meeting.update({ where: { id }, data: { status } })
+  }
+
   private toResponse(row: PrismaMeeting): MeetingResponse {
     return {
       id: row.id,
