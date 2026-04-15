@@ -32,15 +32,11 @@ interface UploadDialogProps {
 }
 
 function inferMime(file: File): AudioMime | null {
-  if (file.type && file.type in ACCEPTED_MIME_BY_EXT) {
-    // file.type already a valid full mime
-  }
-  // Use full file.type if it's an accepted audio mime
+  // Prefer browser-reported mime if it's in the accepted list, else fall back to extension.
   const accepted: AudioMime[] = ['audio/webm', 'audio/wav', 'audio/mp3', 'audio/mpeg', 'audio/m4a', 'audio/x-m4a'];
   if (accepted.includes(file.type as AudioMime)) {
     return file.type as AudioMime;
   }
-  // Fallback: extension
   const ext = file.name.split('.').pop()?.toLowerCase() ?? '';
   return ACCEPTED_MIME_BY_EXT[ext] ?? null;
 }

@@ -36,29 +36,37 @@ export class SummarizeService {
     // 3. Call the LLM adapter with the sanitized text only.
     const llmResult = await this.llm.summarize(sanitizedText);
 
-    // 4. Persist summary to DB (upsert — idempotent on re-run).
-    await this.prisma.meetingSummary.upsert({
-      where: {
-        // Unique constraint via composite uniqueness: meetingId + transcriptVersionId.
-        // Prisma does not auto-generate a named unique for this pair, so we use
-        // findFirst + create/update pattern instead.
-        // Workaround: use the first matching record's id or create new.
-        id: await this.findExistingSummaryId(data.meetingId, data.transcriptVersionId),
-      },
-      update: {
-        summary: llmResult.summary,
-        decisions: llmResult.decisions,
-        actionItems: llmResult.actionItems,
-        isOutdated: false,
-      },
-      create: {
-        meetingId: data.meetingId,
-        transcriptVersionId: data.transcriptVersionId,
-        summary: llmResult.summary,
-        decisions: llmResult.decisions,
-        actionItems: llmResult.actionItems,
-        isOutdated: false,
-      },
+    // 4. Persist summary to DB. There is no @@unique([meetingId, transcriptVersionId])
+    //    on MeetingSummary, so a true upsert isn't available. Wrap findFirst + update/create
+    //    in a transaction to close the TOCTOU window between the lookup and the write
+    //    (concurrent re-runs of the same job would otherwise create duplicate rows).
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.meetingSummary.findFirst({
+        where: { meetingId: data.meetingId, transcriptVersionId: data.transcriptVersionId },
+        select: { id: true },
+      });
+      if (existing) {
+        await tx.meetingSummary.update({
+          where: { id: existing.id },
+          data: {
+            summary: llmResult.summary,
+            decisions: llmResult.decisions,
+            actionItems: llmResult.actionItems,
+            isOutdated: false,
+          },
+        });
+      } else {
+        await tx.meetingSummary.create({
+          data: {
+            meetingId: data.meetingId,
+            transcriptVersionId: data.transcriptVersionId,
+            summary: llmResult.summary,
+            decisions: llmResult.decisions,
+            actionItems: llmResult.actionItems,
+            isOutdated: false,
+          },
+        });
+      }
     });
 
     this.logger.log(
@@ -111,20 +119,4 @@ export class SummarizeService {
       .join('\n');
   }
 
-  /**
-   * Find the id of an existing MeetingSummary for the given meeting+version pair.
-   * Returns a sentinel UUID that triggers the `create` branch of upsert when not found.
-   */
-  private async findExistingSummaryId(
-    meetingId: string,
-    transcriptVersionId: string,
-  ): Promise<string> {
-    const existing = await this.prisma.meetingSummary.findFirst({
-      where: { meetingId, transcriptVersionId },
-      select: { id: true },
-    });
-    // When not found, return a nil UUID so Prisma's upsert where: { id } finds nothing
-    // and falls through to the create branch.
-    return existing?.id ?? '00000000-0000-0000-0000-000000000000';
-  }
 }

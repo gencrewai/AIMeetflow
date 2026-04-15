@@ -9,9 +9,9 @@ import { AppLayout } from '../components/AppLayout';
 // ─── types ───────────────────────────────────────────────────────────────────
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   draft: { label: '초안', color: 'var(--text-muted)' },
-  recording: { label: '녹음 중', color: '#60a5fa' },
+  recording: { label: '녹음 중', color: 'var(--info)' },
   uploaded: { label: '업로드됨', color: 'var(--status-pending)' },
-  processing: { label: '처리 중', color: '#60a5fa' },
+  processing: { label: '처리 중', color: 'var(--info)' },
   ready: { label: '완료', color: 'var(--status-done)' },
   failed: { label: '실패', color: 'var(--status-failed)' },
 };
@@ -30,7 +30,16 @@ function formatMs(ms: number): string {
 }
 
 // ─── speaker badge ───────────────────────────────────────────────────────────
-const SPEAKER_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4'] as const;
+// Resolved at render time from CSS variables (--speaker-1..6 in index.css). Length and
+// order must stay in sync with the token block — adding/removing reshuffles assignments.
+const SPEAKER_COLORS = [
+  'var(--speaker-1)',
+  'var(--speaker-2)',
+  'var(--speaker-3)',
+  'var(--speaker-4)',
+  'var(--speaker-5)',
+  'var(--speaker-6)',
+] as const;
 
 function speakerColor(label: string | null): string {
   if (!label) return 'var(--text-muted)';
@@ -42,10 +51,16 @@ function speakerColor(label: string | null): string {
 
 function SpeakerBadge({ label }: { label: string }): JSX.Element {
   const color = speakerColor(label);
+  // color-mix gives us the bg/border alpha tints over a CSS variable colour
+  // (~13% / 27% match the prior `${hex}22` / `${hex}44` aesthetic).
   return (
     <span
       className="flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ background: `${color}22`, color, border: `1px solid ${color}44` }}
+      style={{
+        background: `color-mix(in srgb, ${color} 13%, transparent)`,
+        color,
+        border: `1px solid color-mix(in srgb, ${color} 27%, transparent)`,
+      }}
     >
       {label}
     </span>
@@ -91,9 +106,9 @@ function SummarySection({ summary }: { summary: MeetingSummary }): JSX.Element {
             <div
               className="flex items-center gap-2 px-5 py-2.5 text-xs"
               style={{
-                background: 'rgba(245,158,11,0.08)',
-                borderBottom: '1px solid rgba(245,158,11,0.2)',
-                color: '#f59e0b',
+                background: 'var(--amber-subtle)',
+                borderBottom: '1px solid color-mix(in srgb, var(--amber) 22%, transparent)',
+                color: 'var(--amber)',
               }}
             >
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -199,7 +214,7 @@ function LangToggle({
           className="rounded-md px-3 py-1 transition-colors"
           style={{
             background: value === lang ? 'var(--accent)' : 'transparent',
-            color: value === lang ? '#fff' : 'var(--text-muted)',
+            color: value === lang ? 'var(--on-accent)' : 'var(--text-muted)',
           }}
         >
           {lang === 'ko' ? '한국어' : 'English'}
@@ -405,7 +420,7 @@ function MeetingDetailPage(): JSX.Element {
                     type="button"
                     onClick={() => { void startRecording(); }}
                     className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all disabled:opacity-40"
-                    style={{ background: 'var(--accent)', color: '#fff' }}
+                    style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
                     onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'; }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent)'; }}
                   >
@@ -420,7 +435,7 @@ function MeetingDetailPage(): JSX.Element {
                     type="button"
                     disabled
                     className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium opacity-70"
-                    style={{ background: 'var(--accent)', color: '#fff' }}
+                    style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
                   >
                     <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
@@ -436,7 +451,7 @@ function MeetingDetailPage(): JSX.Element {
                     type="button"
                     onClick={stopRecording}
                     className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all"
-                    style={{ background: 'var(--status-failed)', color: '#fff' }}
+                    style={{ background: 'var(--status-failed)', color: 'var(--on-accent)' }}
                   >
                     <StopIcon />
                     녹음 중지
@@ -454,8 +469,8 @@ function MeetingDetailPage(): JSX.Element {
                     <span
                       className="rounded-full px-2.5 py-0.5 text-xs font-medium"
                       style={{
-                        background: sessionReady ? 'rgba(34,197,94,0.12)' : 'rgba(234,179,8,0.12)',
-                        color: sessionReady ? '#16a34a' : '#a16207',
+                        background: sessionReady ? 'var(--green-subtle)' : 'var(--amber-subtle)',
+                        color: sessionReady ? 'var(--green)' : 'var(--amber)',
                       }}
                     >
                       {sessionReady ? '● 전사 활성' : '○ 세션 준비 중'}
@@ -473,13 +488,13 @@ function MeetingDetailPage(): JSX.Element {
             {error && (
               <div
                 className="flex items-start gap-3 rounded-xl p-4"
-                style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}
+                style={{ background: 'var(--red-subtle)', border: '1px solid color-mix(in srgb, var(--red) 22%, transparent)' }}
               >
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
-                  <circle cx="8" cy="8" r="7" stroke="#ef4444" strokeWidth="1.25" />
-                  <path d="M8 5v3.5M8 11h.01" stroke="#ef4444" strokeWidth="1.25" strokeLinecap="round" />
+                  <circle cx="8" cy="8" r="7" stroke="var(--red)" strokeWidth="1.25" />
+                  <path d="M8 5v3.5M8 11h.01" stroke="var(--red)" strokeWidth="1.25" strokeLinecap="round" />
                 </svg>
-                <p className="text-sm" style={{ color: '#ef4444' }}>{error}</p>
+                <p className="text-sm" style={{ color: 'var(--red)' }}>{error}</p>
               </div>
             )}
 
@@ -493,7 +508,7 @@ function MeetingDetailPage(): JSX.Element {
                   {(recording || connecting) && (
                     <span
                       className="h-2 w-2 rounded-full animate-pulse"
-                      style={{ background: sessionReady ? '#22c55e' : '#eab308' }}
+                      style={{ background: sessionReady ? 'var(--green)' : 'var(--amber)' }}
                     />
                   )}
                   <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
@@ -522,13 +537,13 @@ function MeetingDetailPage(): JSX.Element {
             {rt.error && (
               <div
                 className="flex items-start gap-3 rounded-xl p-4"
-                style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)' }}
+                style={{ background: 'var(--red-subtle)', border: '1px solid color-mix(in srgb, var(--red) 22%, transparent)' }}
               >
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
-                  <circle cx="8" cy="8" r="7" stroke="#ef4444" strokeWidth="1.25" />
-                  <path d="M8 5v3.5M8 11h.01" stroke="#ef4444" strokeWidth="1.25" strokeLinecap="round" />
+                  <circle cx="8" cy="8" r="7" stroke="var(--red)" strokeWidth="1.25" />
+                  <path d="M8 5v3.5M8 11h.01" stroke="var(--red)" strokeWidth="1.25" strokeLinecap="round" />
                 </svg>
-                <p className="text-sm" style={{ color: '#ef4444' }}>{rt.error}</p>
+                <p className="text-sm" style={{ color: 'var(--red)' }}>{rt.error}</p>
               </div>
             )}
 
@@ -625,7 +640,7 @@ function MeetingDetailPage(): JSX.Element {
                     className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                     style={{
                       background: 'var(--accent)',
-                      color: '#fff',
+                      color: 'var(--on-accent)',
                       boxShadow: '0 2px 12px var(--accent-glow)',
                     }}
                   >
