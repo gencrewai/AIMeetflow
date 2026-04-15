@@ -47,17 +47,23 @@ export class TranscriptRepository {
 
   /**
    * Create a new TranscriptVersion for a meeting.
-   * Marks all previous versions for the meeting as non-current so at most one
-   * version has isCurrent=true at any time.
+   *
+   * Multi-file flow: a Meeting may have N AudioAssets, each producing its own
+   * transcribe job → its own TranscriptVersion. Those versions coexist as
+   * isCurrent=true because they cover DIFFERENT audio sources — none
+   * supersedes another. The summarize job aggregates segments across all
+   * current versions of a meeting to produce one shared MeetingSummary.
+   *
+   * Edit-driven supersession (user edits a transcript → creates a new version
+   * and the old one becomes non-current) is handled elsewhere in
+   * `apps/api/src/modules/meetings/meetings.service.ts#editTranscript`, which
+   * explicitly flips the specific version being edited to isCurrent=false.
+   * This repository intentionally does NOT unset other versions.
+   *
    * Auto-increments version number based on the current max version for the meeting.
    */
   async createVersion(input: CreateVersionInput): Promise<TranscriptVersionRecord> {
     return this.prisma.$transaction(async (tx) => {
-      await tx.transcriptVersion.updateMany({
-        where: { meetingId: input.meetingId, isCurrent: true },
-        data: { isCurrent: false },
-      });
-
       const existing = await tx.transcriptVersion.findFirst({
         where: { meetingId: input.meetingId },
         orderBy: { version: 'desc' },

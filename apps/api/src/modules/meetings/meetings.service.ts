@@ -1,4 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { InjectQueue } from '@nestjs/bullmq'
+import type { Queue } from 'bullmq'
 import type {
   CreateMeetingRequest,
   EditTranscriptRequest,
@@ -11,6 +13,7 @@ import type {
 import { MeetingsRepository } from './meetings.repository'
 import { TranscriptsRepository } from '../transcripts/transcripts.repository'
 import { PrismaService } from '../../prisma/prisma.service'
+import { SUMMARIZE_QUEUE, type SummarizeJobData } from './summarize.queue'
 
 export interface TranscriptSegmentResponse {
   start_ms: number
@@ -47,6 +50,7 @@ export class MeetingsService {
     private readonly repo: MeetingsRepository,
     private readonly transcripts: TranscriptsRepository,
     private readonly prisma: PrismaService,
+    @InjectQueue(SUMMARIZE_QUEUE) private readonly summarizeQueue: Queue<SummarizeJobData>,
   ) {}
 
   async create(ownerId: string, input: CreateMeetingRequest): Promise<MeetingResponse> {
@@ -119,6 +123,51 @@ export class MeetingsService {
         updated_at: row.updatedAt.toISOString(),
       },
       status: 'ready',
+    }
+  }
+
+  /**
+   * Manually trigger summary generation for a meeting.
+   *
+   * Multi-file flow: a Meeting may have multiple current TranscriptVersions
+   * (one per transcribed AudioAsset). The summarize worker aggregates segments
+   * across all of them (see apps/worker/src/jobs/summarize/summarize.service.ts
+   * #fetchMeetingTranscriptText) and upserts a single MeetingSummary row,
+   * keyed by (meetingId + transcriptVersionId). We pass the most recent
+   * current version id as the upsert key so re-running the job updates the
+   * same row instead of creating duplicates.
+   *
+   * 400 if no transcript exists yet — the user must not be able to request
+   * a summary before any audio has been transcribed.
+   */
+  async requestSummary(
+    meetingId: string,
+    ownerId: string,
+  ): Promise<{ status: 'enqueued'; transcript_version_id: string; job_id: string }> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const latestVersion = await this.prisma.transcriptVersion.findFirst({
+      where: { meetingId, isCurrent: true },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    })
+
+    if (!latestVersion) {
+      throw new BadRequestException(
+        'no transcript available for this meeting yet — wait for transcription to finish',
+      )
+    }
+
+    const job = await this.summarizeQueue.add('summarize', {
+      meetingId,
+      transcriptVersionId: latestVersion.id,
+    })
+
+    return {
+      status: 'enqueued',
+      transcript_version_id: latestVersion.id,
+      job_id: job.id ?? '',
     }
   }
 

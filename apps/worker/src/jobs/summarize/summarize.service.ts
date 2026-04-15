@@ -23,8 +23,11 @@ export class SummarizeService {
       `summarize.run meeting=${data.meetingId} transcript=${data.transcriptVersionId}`,
     );
 
-    // 1. Fetch transcript text from DB.
-    const transcriptText = await this.fetchTranscriptText(data.transcriptVersionId);
+    // 1. Fetch transcript text from DB. Aggregates all current TranscriptVersions
+    //    of the meeting so a single shared summary covers every uploaded audio
+    //    file (multi-file meeting flow). The transcriptVersionId on data is
+    //    used only as the persistence key for upsert.
+    const transcriptText = await this.fetchMeetingTranscriptText(data.meetingId);
 
     // 2. LLM-INPUT-BARRIER: all LLM inputs must be sanitized here.
     //    No code path may call llm.summarize() with raw text.
@@ -69,14 +72,22 @@ export class SummarizeService {
   }
 
   /**
-   * Load transcript text from DB by joining TranscriptVersion → TranscriptSegments.
+   * Load transcript text for an ENTIRE meeting by aggregating segments across
+   * all current TranscriptVersions of the meeting. Supports the multi-file
+   * meeting flow where one Meeting can have several AudioAssets, each
+   * producing its own TranscriptVersion, but a single shared MeetingSummary.
+   *
    * Format: "화자 A: 세그먼트 텍스트\n화자 B: 세그먼트 텍스트\n..."
-   * Falls back to stub text if no version or segments are found.
+   * Segments are ordered by versionId then startMs so each file's transcript
+   * stays contiguous.
    */
-  private async fetchTranscriptText(transcriptVersionId: string): Promise<string> {
+  private async fetchMeetingTranscriptText(meetingId: string): Promise<string> {
     const segments = await this.prisma.transcriptSegment.findMany({
-      where: { versionId: transcriptVersionId },
-      orderBy: { startMs: 'asc' },
+      where: {
+        meetingId,
+        version: { isCurrent: true },
+      },
+      orderBy: [{ versionId: 'asc' }, { startMs: 'asc' }],
       select: {
         text: true,
         speaker: {
@@ -87,9 +98,9 @@ export class SummarizeService {
 
     if (segments.length === 0) {
       this.logger.warn(
-        `fetchTranscriptText — no segments for version=${transcriptVersionId}`,
+        `fetchMeetingTranscriptText — no segments for meeting=${meetingId}`,
       );
-      return `[transcript not available for ${transcriptVersionId}]`;
+      return `[transcript not available for meeting ${meetingId}]`;
     }
 
     return segments

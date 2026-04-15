@@ -1,33 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AudioMime, MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow/shared-types';
-import { api, ApiError, getAccessToken, getApiBase, type TranscriptSegment } from '../lib/api';
+import type { MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow/shared-types';
+import { api, ApiError, type TranscriptSegment } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { AppLayout } from '../components/AppLayout';
 
 // ─── types ───────────────────────────────────────────────────────────────────
-type Phase =
-  | 'idle'
-  | 'recording'
-  | 'uploading'
-  | 'enqueued'
-  | 'active'
-  | 'progress'
-  | 'completed'
-  | 'failed';
-
-const PHASE_LABEL: Record<Phase, string> = {
-  idle: '대기',
-  recording: '녹음 중',
-  uploading: '업로드 중',
-  enqueued: '처리 대기',
-  active: '처리 중',
-  progress: '전사 중',
-  completed: '완료',
-  failed: '실패',
-};
-
 const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
   draft: { label: '초안', color: 'var(--text-muted)' },
   recording: { label: '녹음 중', color: '#60a5fa' },
@@ -48,16 +27,6 @@ function formatMs(ms: number): string {
   const s = Math.floor(ms / 1000);
   const m = Math.floor(s / 60);
   return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
-
-function guessMime(file: File): AudioMime {
-  const t = file.type;
-  if (t === 'audio/webm') return 'audio/webm';
-  if (t === 'audio/wav' || t === 'audio/x-wav') return 'audio/wav';
-  if (t === 'audio/mpeg') return 'audio/mpeg';
-  if (t === 'audio/mp3') return 'audio/mp3';
-  if (t === 'audio/m4a' || t === 'audio/x-m4a') return 'audio/x-m4a';
-  return 'audio/webm';
 }
 
 // ─── speaker badge ───────────────────────────────────────────────────────────
@@ -201,15 +170,6 @@ function MicIcon({ size = 20 }: { size?: number }): JSX.Element {
   );
 }
 
-function UploadIcon({ size = 20 }: { size?: number }): JSX.Element {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 16V8m0 0-3 3m3-3 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M3 15a4 4 0 0 0 4 4h10a4 4 0 0 0 4-4v-1a7 7 0 0 0-7-7h0a7 7 0 0 0-7 7v1Z" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
 function StopIcon(): JSX.Element {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -249,77 +209,18 @@ function LangToggle({
   );
 }
 
-// ─── progress section ─────────────────────────────────────────────────────────
-const STEPS: Phase[] = ['uploading', 'enqueued', 'active', 'progress', 'completed'];
-
-function ProgressSection({ phase, progress }: { phase: Phase; progress: number }): JSX.Element {
-  const effectiveProgress = phase === 'completed' ? 100 : progress;
-  const barColor =
-    phase === 'completed' ? 'var(--status-done)' : phase === 'failed' ? 'var(--status-failed)' : 'var(--accent)';
-  const stepIdx = STEPS.indexOf(phase);
-
-  return (
-    <section
-      className="rounded-xl p-4"
-      style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-    >
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-          {PHASE_LABEL[phase]}
-        </span>
-        <span className="text-xs tabular-nums" style={{ color: barColor }}>
-          {phase === 'completed' ? '완료 ✓' : phase === 'failed' ? '실패 ✗' : `${effectiveProgress}%`}
-        </span>
-      </div>
-      <div className="h-1.5 w-full overflow-hidden rounded-full" style={{ background: 'var(--main-surface-2)' }}>
-        <div
-          className="h-full rounded-full transition-all duration-500"
-          style={{ width: `${effectiveProgress}%`, background: barColor }}
-        />
-      </div>
-      <div className="mt-3 flex items-center gap-1">
-        {STEPS.map((step, idx) => {
-          const done = idx < stepIdx || phase === 'completed';
-          const current = step === phase && phase !== 'completed';
-          return (
-            <div key={step} className="flex flex-1 items-center gap-1">
-              <div
-                className="flex-1 text-center text-[10px] leading-tight transition-colors"
-                style={{
-                  color: done ? 'var(--status-done)' : current ? 'var(--accent)' : 'var(--text-muted)',
-                }}
-              >
-                {PHASE_LABEL[step]}
-              </div>
-              {idx < STEPS.length - 1 && (
-                <div className="h-px w-2 flex-shrink-0" style={{ background: done ? 'var(--status-done)' : 'var(--main-border)' }} />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </section>
-  );
-}
-
 // ─── main page ────────────────────────────────────────────────────────────────
 function MeetingDetailPage(): JSX.Element {
   const { id: meetingId } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
 
-  const [phase, setPhase] = useState<Phase>('idle');
-  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [audioId, setAudioId] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [language, setLanguage] = useState<MeetingLanguage>('ko');
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
 
-  // realtime transcription (replaces MediaRecorder-based recording)
+  // realtime transcription (for in-page microphone recording; file uploads
+  // now go through the global UploadDialog on MeetingsPage/Sidebar).
   const rt = useRealtimeTranscription();
-
-  const fileRef = useRef<HTMLInputElement | null>(null);
 
   const meetingQuery = useQuery<MeetingResponse, ApiError>({
     queryKey: ['meeting', meetingId],
@@ -327,12 +228,34 @@ function MeetingDetailPage(): JSX.Element {
     enabled: !!meetingId,
   });
 
+  // Summary is now manually triggered via `summarizeMutation` below (POST
+  // /meetings/:id/summarize). We only poll the GET endpoint while a summary
+  // request is in flight (summaryRequested=true AND no summary row yet);
+  // otherwise just fetch once on mount.
+  const [summaryRequested, setSummaryRequested] = useState(false);
   const summaryQuery = useQuery({
     queryKey: ['meeting-summary', meetingId],
     queryFn: () => api.meetings.getSummary(meetingId!),
     enabled: !!meetingId && meetingQuery.data?.status === 'ready',
-    refetchInterval: (query) => {
-      return query.state.data?.data == null ? 5000 : false;
+    refetchInterval: (query) =>
+      summaryRequested && query.state.data?.data == null ? 3000 : false,
+  });
+
+  // Once a summary row appears after a manual request, stop the polling flag.
+  useEffect(() => {
+    if (summaryQuery.data?.data && summaryRequested) {
+      setSummaryRequested(false);
+    }
+  }, [summaryQuery.data, summaryRequested]);
+
+  const summarizeMutation = useMutation({
+    mutationFn: () => api.meetings.requestSummary(meetingId!),
+    onSuccess: () => {
+      setSummaryRequested(true);
+      void queryClient.invalidateQueries({ queryKey: ['meeting-summary', meetingId] });
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : String(err));
     },
   });
 
@@ -340,6 +263,17 @@ function MeetingDetailPage(): JSX.Element {
   useEffect(() => {
     if (meetingQuery.data) setLanguage(meetingQuery.data.language);
   }, [meetingQuery.data]);
+
+  // Load persisted transcript on mount / when meeting becomes ready. Without
+  // this the page shows an empty transcript after the user returns from the
+  // UploadDialog-driven flow.
+  useEffect(() => {
+    if (!meetingId) return;
+    if (meetingQuery.data?.status !== 'ready') return;
+    void api.meetings.getTranscript(meetingId).then((res) => {
+      if (res?.segments) setTranscript(res.segments);
+    });
+  }, [meetingId, meetingQuery.data?.status]);
 
   // update language on server when toggled
   const langMutation = useMutation({
@@ -352,84 +286,12 @@ function MeetingDetailPage(): JSX.Element {
     langMutation.mutate(lang);
   };
 
-  // SSE subscription
-  useEffect(() => {
-    if (!audioId) return;
-    const token = getAccessToken();
-    if (!token) { setError('인증 정보가 없습니다'); return; }
-    const url = `${getApiBase()}/audio/${audioId}/sse?access_token=${encodeURIComponent(token)}`;
-    const source = new EventSource(url);
-
-    const handle = (phaseName: Phase) => (event: MessageEvent): void => {
-      try {
-        const data = JSON.parse(event.data) as { progress?: number };
-        setPhase(phaseName);
-        if (typeof data.progress === 'number') setProgress(data.progress);
-      } catch { setPhase(phaseName); }
-    };
-
-    source.addEventListener('active', handle('active') as EventListener);
-    source.addEventListener('progress', handle('progress') as EventListener);
-    source.addEventListener('completed', ((event: MessageEvent): void => {
-      handle('completed')(event);
-      source.close();
-      // Fetch transcript after completion
-      void api.meetings.getTranscript(meetingId!).then((res) => {
-        if (res?.segments) setTranscript(res.segments);
-      });
-    }) as EventListener);
-    source.addEventListener('failed', ((event: MessageEvent): void => {
-      handle('failed')(event); source.close();
-    }) as EventListener);
-    source.onerror = (): void => {
-      if (source.readyState === EventSource.CLOSED) setError('SSE 연결이 종료되었습니다');
-    };
-    return () => source.close();
-  }, [audioId]);
-
-  // ── upload flow (file) ────────────────────────────────────────────────────
-  const doUploadAndTranscribe = useCallback(
-    async (blob: Blob, contentType: AudioMime): Promise<void> => {
-      if (!meetingId) return;
-      setError(null);
-      setPhase('uploading');
-      setProgress(0);
-      try {
-        // 1. request upload slot
-        const presigned = await api.audio.requestUploadUrl({
-          meeting_id: meetingId,
-          content_type: contentType,
-          size_bytes: blob.size,
-        });
-        // 2. proxy upload through API (CORS-safe)
-        await api.audio.proxyUpload(presigned.audio_asset_id, blob, contentType);
-        setPhase('enqueued');
-        // 3. start transcription
-        await api.audio.startTranscribe(presigned.audio_asset_id);
-        setAudioId(presigned.audio_asset_id);
-      } catch (err) {
-        setPhase('failed');
-        setError(err instanceof Error ? err.message : String(err));
-      }
-    },
-    [meetingId],
-  );
-
-  const handleFileUpload = (): void => {
-    const file = selectedFile ?? fileRef.current?.files?.[0];
-    if (!file) return;
-    void doUploadAndTranscribe(file, guessMime(file));
-  };
-
-  const handleDrop = (e: React.DragEvent<HTMLDivElement>): void => {
-    e.preventDefault();
-    setDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      setSelectedFile(file);
-      void doUploadAndTranscribe(file, guessMime(file));
-    }
-  };
+  // Note: per-audio SSE progress subscription was removed with the inline
+  // drop-zone. Upload progress is now tracked inside UploadDialog on
+  // MeetingsPage/Sidebar. If a meeting is still mid-transcribe when the user
+  // lands here, the `meeting.status` poll (not shown) plus manual refresh
+  // will surface completion; a future iteration can re-wire SSE here per
+  // AudioAsset once the multi-file UI lists them.
 
   // ── realtime recording flow ───────────────────────────────────────────────
   const startRecording = async (): Promise<void> => {
@@ -445,7 +307,6 @@ function MeetingDetailPage(): JSX.Element {
     rt.stop();
   };
 
-  const isProcessing = ['uploading', 'enqueued', 'active', 'progress'].includes(phase);
   const recording = rt.recording;
   const recordingMs = rt.elapsedMs;
   const { connecting, sessionReady, volume } = rt;
@@ -543,10 +404,9 @@ function MeetingDetailPage(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => { void startRecording(); }}
-                    disabled={isProcessing || phase === 'completed'}
                     className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all disabled:opacity-40"
                     style={{ background: 'var(--accent)', color: '#fff' }}
-                    onMouseEnter={(e) => { if (!isProcessing) (e.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'; }}
+                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'; }}
                     onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent)'; }}
                   >
                     <MicIcon size={16} />
@@ -605,79 +465,9 @@ function MeetingDetailPage(): JSX.Element {
               </div>
             </section>
 
-            {/* Upload drop zone */}
-            <section>
-              <p className="mb-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-                또는 파일로 업로드
-              </p>
-              <div
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={handleDrop}
-                onClick={() => fileRef.current?.click()}
-                className="flex cursor-pointer flex-col items-center gap-3 rounded-xl px-6 py-8 text-center transition-colors"
-                style={{
-                  background: dragOver ? 'var(--accent-subtle)' : 'var(--main-surface)',
-                  border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--main-border)'}`,
-                }}
-              >
-                <div
-                  className="flex h-10 w-10 items-center justify-center rounded-xl transition-colors"
-                  style={{
-                    background: dragOver ? 'var(--accent)' : 'var(--main-surface-2)',
-                    color: dragOver ? '#fff' : 'var(--accent)',
-                  }}
-                >
-                  <UploadIcon size={18} />
-                </div>
-                <div>
-                  <p className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {selectedFile ? selectedFile.name : '드래그하거나 클릭해 파일 선택'}
-                  </p>
-                  <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {selectedFile
-                      ? `${(selectedFile.size / 1024 / 1024).toFixed(1)} MB`
-                      : 'WebM · WAV · MP3 · M4A — 최대 500MB'}
-                  </p>
-                </div>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="audio/*"
-                  className="sr-only"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleFileUpload}
-                disabled={isProcessing || (!selectedFile && !fileRef.current?.files?.[0])}
-                className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium transition-all disabled:cursor-not-allowed disabled:opacity-40"
-                style={{ background: 'var(--main-surface-2)', color: 'var(--text-secondary)', border: '1px solid var(--main-border)' }}
-                onMouseEnter={(e) => { if (!isProcessing) (e.currentTarget as HTMLElement).style.background = 'var(--main-border)'; }}
-                onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--main-surface-2)'; }}
-              >
-                {isProcessing ? (
-                  <>
-                    <svg className="animate-spin" width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.2" />
-                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    처리 중...
-                  </>
-                ) : (
-                  <>
-                    <UploadIcon size={14} />
-                    업로드 & 전사 시작
-                  </>
-                )}
-              </button>
-            </section>
-
-            {/* Progress */}
-            {phase !== 'idle' && phase !== 'recording' && (
-              <ProgressSection phase={phase} progress={progress} />
-            )}
+            {/* Note: file uploads now happen via the global UploadDialog
+                (triggered from MeetingsPage or Sidebar). This page shows the
+                live recording controls + resulting transcripts + summary. */}
 
             {/* Error */}
             {error && (
@@ -742,17 +532,17 @@ function MeetingDetailPage(): JSX.Element {
               </div>
             )}
 
-            {/* Batch upload transcript (from file upload flow) */}
-            {phase === 'completed' && transcript.length > 0 && (
+            {/* Persisted transcript (from completed transcribe job) */}
+            {transcript.length > 0 && (
               <section
                 className="rounded-xl p-5"
-                style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
+                style={{ background: 'var(--e1)', boxShadow: 'var(--shadow-card)' }}
               >
                 <div className="mb-3 flex items-center gap-2">
-                  <span className="text-sm font-medium" style={{ color: 'var(--status-done)' }}>
-                    업로드 전사 완료 ✓
+                  <span className="text-sm font-medium" style={{ color: 'var(--green)' }}>
+                    전사 완료
                   </span>
-                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <span className="text-xs" style={{ color: 'var(--text-lo)' }}>
                     {`${transcript.length}개 세그먼트`}
                   </span>
                 </div>
@@ -783,29 +573,74 @@ function MeetingDetailPage(): JSX.Element {
               </section>
             )}
 
-            {/* Meeting summary section */}
+            {/* Meeting summary section — summary is now MANUALLY triggered
+                via the button below (POST /meetings/:id/summarize). Auto
+                generation after transcribe was removed so the user can
+                review the transcript(s) first, especially in multi-file
+                meetings where each audio file produces its own transcript
+                but a single shared summary is generated on demand. */}
             {meeting?.status === 'ready' && (() => {
               const summaryData = summaryQuery.data?.data;
+              const isGenerating = summaryRequested && summaryData == null;
+
               if (summaryData) {
                 return <SummarySection summary={summaryData} />;
               }
-              if (summaryQuery.isLoading || summaryQuery.data?.data === null) {
+
+              if (isGenerating || summarizeMutation.isPending) {
                 return (
                   <section
                     className="flex items-center gap-3 rounded-xl p-5"
-                    style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
+                    style={{ background: 'var(--e1)', boxShadow: 'var(--shadow-card)' }}
                   >
                     <svg className="animate-spin flex-shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                       <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
                       <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                    <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                    <span className="text-sm" style={{ color: 'var(--text-mid)' }}>
                       회의록 생성 중...
                     </span>
                   </section>
                 );
               }
-              return null;
+
+              // No summary yet — show manual trigger button. Disabled
+              // until at least one transcript segment exists.
+              const canRequest = transcript.length > 0;
+              return (
+                <section
+                  className="rounded-xl p-5"
+                  style={{ background: 'var(--e1)', boxShadow: 'var(--shadow-card)' }}
+                >
+                  <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-lo)' }}>
+                    회의록
+                  </p>
+                  <p className="mt-2 text-sm" style={{ color: 'var(--text-mid)' }}>
+                    전사가 완료되었습니다. 버튼을 누르면 회의록(요약 · 결정사항 · 액션아이템)이 작성됩니다.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => summarizeMutation.mutate()}
+                    disabled={!canRequest || summarizeMutation.isPending}
+                    className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                    style={{
+                      background: 'var(--accent)',
+                      color: '#fff',
+                      boxShadow: '0 2px 12px var(--accent-glow)',
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                      <path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+                    </svg>
+                    회의록 작성
+                  </button>
+                  {!canRequest && (
+                    <p className="mt-2 text-xs" style={{ color: 'var(--text-lo)' }}>
+                      전사된 내용이 아직 없습니다.
+                    </p>
+                  )}
+                </section>
+              );
             })()}
           </div>
         </div>
