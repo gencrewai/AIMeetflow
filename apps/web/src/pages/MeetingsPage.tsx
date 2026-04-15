@@ -1,6 +1,10 @@
+import { useState } from 'react';
 import { AppLayout } from '../components/AppLayout';
+import { UploadDialog } from '../components/UploadDialog';
 
 function MeetingsPage(): JSX.Element {
+  const [showUpload, setShowUpload] = useState(false);
+
   return (
     <AppLayout>
       <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8">
@@ -21,26 +25,45 @@ function MeetingsPage(): JSX.Element {
         </div>
 
         <div className="text-center">
-          <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            미팅을 선택하거나 새로 만드세요
+          <h2 className="text-base font-semibold" style={{ color: 'var(--text-hi)' }}>
+            새 회의를 시작하세요
           </h2>
-          <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-            왼쪽 사이드바에서 미팅을 선택하거나 <br />
-            <span style={{ color: 'var(--accent)' }}>+ 새 미팅</span> 버튼으로 시작하세요
+          <p className="mt-1 text-sm" style={{ color: 'var(--text-mid)' }}>
+            오디오 파일을 업로드하면 전사 후 회의록이 작성됩니다.
+            <br />
+            여러 파일을 한 회의에 함께 올릴 수 있습니다.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowUpload(true)}
+          className="mt-2 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+          style={{
+            background: 'var(--accent)',
+            color: '#fff',
+            boxShadow: '0 0 0 4px var(--accent-glow)',
+          }}
+        >
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          </svg>
+          새 회의 — 업로드
+        </button>
 
         <div
           className="mt-2 rounded-lg px-4 py-2.5 text-xs"
           style={{
-            background: 'var(--main-surface)',
-            border: '1px solid var(--main-border)',
-            color: 'var(--text-muted)',
+            background: 'var(--e2)',
+            border: '1px solid var(--border-subtle)',
+            color: 'var(--text-mid)',
           }}
         >
-          회의를 녹음하거나 오디오 파일을 업로드하면 자동으로 전사됩니다
+          왼쪽 사이드바에서 기존 회의를 선택할 수도 있습니다
         </div>
       </div>
+
+      <UploadDialog open={showUpload} onClose={() => setShowUpload(false)} />
     </AppLayout>
   );
 }
