@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MeetingResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
@@ -19,16 +19,6 @@ const STATUS_DOT: Record<string, { color: string; pulse: boolean }> = {
 const STATUS_DOT_FALLBACK = { color: 'var(--text-muted)', pulse: false };
 
 // ---------- icons ----------
-function MeetingIcon({ active }: { active: boolean }): JSX.Element {
-  return (
-    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"
-      style={{ color: active ? 'var(--accent)' : 'var(--text-muted)', flexShrink: 0 }}>
-      <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z"
-        stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
 function SunIcon(): JSX.Element {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -154,34 +144,42 @@ function MeetingRow({
             color: 'var(--text-primary)',
           }}
         />
-      ) : (
-        <Link
-          to={`/meetings/${meeting.id}`}
-          title={meeting.title}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors"
-          style={{
-            background: isActive ? 'var(--sidebar-item-active)' : 'transparent',
-            color: isActive ? 'var(--sidebar-text-active)' : 'var(--sidebar-text)',
-          }}
-          onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'var(--sidebar-item-hover)'; }}
-          onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
-        >
-          <MeetingIcon active={isActive} />
-          <span className="collapsible flex-1 truncate">{meeting.title}</span>
-          {(() => {
-            const dot = STATUS_DOT[meeting.status] ?? STATUS_DOT_FALLBACK;
-            return (
-              <span
-                className="collapsible h-1.5 w-1.5 flex-shrink-0 rounded-full"
-                style={{
-                  background: dot.color,
-                  animation: dot.pulse ? 'pulse-live 1.4s infinite' : undefined,
-                }}
-              />
-            );
-          })()}
-        </Link>
-      )}
+      ) : (() => {
+        const dot = STATUS_DOT[meeting.status] ?? STATUS_DOT_FALLBACK;
+        return (
+          <Link
+            to={`/meetings/${meeting.id}`}
+            title={meeting.title}
+            className="flex min-w-0 flex-1 items-center gap-[9px] overflow-hidden whitespace-nowrap transition-colors"
+            style={{
+              padding: '6px 8px',
+              borderRadius: 9,
+              background: isActive ? 'var(--e3)' : 'transparent',
+              color: isActive ? 'var(--text-hi)' : 'var(--text-mid)',
+              textDecoration: 'none',
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'var(--e2)'; }}
+            onMouseLeave={(e) => { if (!isActive) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+          >
+            <span
+              className="flex-shrink-0 rounded-full"
+              style={{
+                width: 6,
+                height: 6,
+                background: dot.color,
+                animation: dot.pulse ? 'pulse-live 1.4s infinite' : undefined,
+              }}
+            />
+            <span
+              className="collapsible flex-1 truncate"
+              style={{ fontSize: '12.5px', lineHeight: 1.4 }}
+            >
+              {meeting.title}
+            </span>
+          </Link>
+        );
+      })()}
 
       {/* action buttons — visible on hover, hidden when collapsed */}
       {!editing && !collapsed && (
@@ -217,15 +215,68 @@ function MeetingRow({
   );
 }
 
+// ---------- NavItem (top nav row — 미팅/검색/설정) ----------
+function NavItem({
+  to, title, active, icon, label,
+}: {
+  to: string;
+  title: string;
+  active: boolean;
+  icon: JSX.Element;
+  label: string;
+}): JSX.Element {
+  return (
+    <Link
+      to={to}
+      title={title}
+      className="flex items-center overflow-hidden whitespace-nowrap transition-colors"
+      style={{
+        gap: 10,
+        height: 34,
+        padding: '0 8px',
+        borderRadius: 9,
+        background: active ? 'var(--accent-subtle)' : 'transparent',
+        color: active ? 'var(--accent)' : 'var(--text-lo)',
+        textDecoration: 'none',
+        flexShrink: 0,
+      }}
+      onMouseEnter={(e) => {
+        if (!active) {
+          const el = e.currentTarget as HTMLElement;
+          el.style.background = 'var(--e2)';
+          el.style.color = 'var(--text-mid)';
+        }
+      }}
+      onMouseLeave={(e) => {
+        if (!active) {
+          const el = e.currentTarget as HTMLElement;
+          el.style.background = 'transparent';
+          el.style.color = 'var(--text-lo)';
+        }
+      }}
+    >
+      <span className="flex items-center justify-center flex-shrink-0" style={{ width: 20, height: 20 }}>
+        {icon}
+      </span>
+      <span
+        className="collapsible flex-1 truncate"
+        style={{ fontSize: 13, fontWeight: 500 }}
+      >
+        {label}
+      </span>
+    </Link>
+  );
+}
+
 // ---------- main Sidebar ----------
 export function Sidebar(): JSX.Element {
   const navigate = useNavigate();
+  const location = useLocation();
   const { id: activeMeetingId } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { logout, user } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
 
-  const [search, setSearch] = useState('');
   const [collapsed, setCollapsed] = useState(false);
 
   const createMutation = useMutation({
@@ -263,150 +314,211 @@ export function Sidebar(): JSX.Element {
   };
 
   const meetings = meetingsQuery.data ?? [];
-  const filtered = search.trim()
-    ? meetings.filter((m) => m.title.toLowerCase().includes(search.toLowerCase()))
-    : meetings;
 
   const initials = user?.name
     ? user.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase()
     : '?';
 
+  const path = location.pathname;
+  const isMeetingsActive = path === '/' || path.startsWith('/meetings');
+  const isSearchActive = path.startsWith('/search');
+  const isSettingsActive = path.startsWith('/settings');
+
   return (
-    <aside className={`sidebar-proto${collapsed ? ' collapsed' : ''}`}>
-      {/* Logo row + collapse/expand toggles */}
+    <aside
+      className={`sidebar-proto${collapsed ? ' collapsed' : ''}`}
+      style={{ padding: '12px 10px' }}
+    >
+      {/* 1. Logo row — symbol + text + toggle */}
       <div
-        className="flex items-center gap-2 px-3"
-        style={{
-          height: 52,
-          borderBottom: '1px solid var(--sidebar-border)',
-          flexShrink: 0,
-          position: 'relative',
-        }}
+        className="flex items-center relative"
+        style={{ height: 36, padding: '0 4px', marginBottom: 8, gap: 8, flexShrink: 0 }}
       >
-        <div
-          className="flex h-6 w-6 items-center justify-center rounded-lg text-[11px] font-bold text-white flex-shrink-0"
-          style={{ background: 'var(--accent)' }}
-        >
-          M
-        </div>
-        <span
-          className="collapsible flex-1 truncate text-sm font-semibold"
-          style={{ color: 'var(--text-primary)' }}
-        >
-          meetflow
-        </span>
-
-        {/* theme toggle — hidden when collapsed */}
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="collapsible rounded-md p-1.5 transition-colors"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'; }}
-          title={theme === 'dark' ? '라이트 모드' : '다크 모드'}
-        >
-          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-        </button>
-
-        {/* collapse button (expanded state) */}
-        <button
-          type="button"
-          onClick={() => setCollapsed(true)}
-          className="collapsible rounded-md p-1.5 transition-colors"
-          style={{ color: 'var(--text-muted)' }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'; }}
-          title="사이드바 접기"
-        >
-          <CollapseIcon />
-        </button>
-
-        {/* expand button (collapsed state) — overlay at left */}
+        {/* expand button (collapsed state) — overlay */}
         {collapsed && (
           <button
             type="button"
             onClick={() => setCollapsed(false)}
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md p-1.5 transition-colors"
+            className="absolute rounded-[10px] transition-colors flex items-center justify-center"
             style={{
-              color: 'var(--text-muted)',
-              background: 'var(--e2)',
+              left: 0, top: 0, width: 36, height: 36,
+              color: 'var(--text-lo)',
+              background: 'transparent',
+              border: 'none',
+              cursor: 'pointer',
+            }}
+            onMouseEnter={(e) => {
+              const el = e.currentTarget as HTMLElement;
+              el.style.background = 'var(--e2)';
+              el.style.color = 'var(--text-mid)';
+            }}
+            onMouseLeave={(e) => {
+              const el = e.currentTarget as HTMLElement;
+              el.style.background = 'transparent';
+              el.style.color = 'var(--text-lo)';
             }}
             title="사이드바 열기"
           >
             <ExpandIcon />
           </button>
         )}
-      </div>
 
-      {/* New meeting */}
-      <div className="px-3 pt-3 pb-1">
+        {/* logo symbol — accent M box (unchanged) */}
+        <div
+          className="flex items-center justify-center flex-shrink-0 rounded-lg text-[11px] font-bold"
+          style={{ width: 24, height: 24, background: 'var(--accent)', color: 'var(--on-accent)' }}
+        >
+          M
+        </div>
+
+        <span
+          className="collapsible flex-1 truncate"
+          style={{
+            fontSize: 15,
+            fontWeight: 700,
+            letterSpacing: '-0.03em',
+            color: 'var(--text-hi)',
+          }}
+        >
+          meetflow
+        </span>
+
+        {/* collapse button (expanded state) */}
         <button
           type="button"
-          onClick={() => createMutation.mutate()}
-          disabled={createMutation.isPending}
-          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50"
+          onClick={() => setCollapsed(true)}
+          className="collapsible rounded-md transition-colors flex items-center justify-center flex-shrink-0"
           style={{
-            background: 'var(--accent)',
-            color: 'var(--on-accent)',
+            width: 24, height: 24, borderRadius: 7,
+            color: 'var(--text-lo)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
           }}
-          title="새 회의"
+          onMouseEnter={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'var(--e3)';
+            el.style.color = 'var(--text-mid)';
+          }}
+          onMouseLeave={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'transparent';
+            el.style.color = 'var(--text-lo)';
+          }}
+          title="사이드바 접기"
         >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flexShrink: 0 }}>
-            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-          </svg>
-          <span className="collapsible truncate">
-            {createMutation.isPending ? '생성 중…' : '새 회의'}
-          </span>
+          <CollapseIcon />
         </button>
       </div>
 
-      {/* Search — hidden when collapsed */}
+      {/* 2. Top nav — 미팅 / 검색 / 설정 */}
+      <NavItem
+        to="/meetings"
+        title="미팅"
+        active={isMeetingsActive}
+        label="미팅"
+        icon={
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-2 2-2-2H3a1 1 0 0 1-1-1V3Z"
+              stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+          </svg>
+        }
+      />
+      <NavItem
+        to="/search"
+        title="검색"
+        active={isSearchActive}
+        label="검색"
+        icon={
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.3" />
+            <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+        }
+      />
+      <NavItem
+        to="/settings"
+        title="설정"
+        active={isSettingsActive}
+        label="설정"
+        icon={
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.5" stroke="currentColor" strokeWidth="1.3" />
+            <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.53 11.53l1.42 1.42M3.05 12.95l1.42-1.42M11.53 4.47l1.42-1.42"
+              stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+        }
+      />
+
+      {/* 3. Section label — "최근 미팅" + new-meeting button (expanded only) */}
       {!collapsed && (
-        <div className="px-3 pb-1.5">
-          <div className="relative">
-            <svg className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2" width="11" height="11"
-              viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--text-muted)' }}>
-              <circle cx="6.5" cy="6.5" r="4" stroke="currentColor" strokeWidth="1.25" />
-              <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+        <div
+          className="flex items-center justify-between"
+          style={{ padding: '14px 8px 6px', flexShrink: 0 }}
+        >
+          <span
+            style={{
+              fontSize: 10,
+              fontWeight: 600,
+              letterSpacing: '0.07em',
+              textTransform: 'uppercase',
+              color: 'var(--text-lo)',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+            }}
+          >
+            최근 미팅
+          </span>
+          <button
+            type="button"
+            onClick={() => createMutation.mutate()}
+            disabled={createMutation.isPending}
+            className="flex items-center justify-center rounded-md transition-colors disabled:opacity-50"
+            style={{
+              width: 20, height: 20,
+              color: 'var(--text-lo)',
+              background: 'transparent',
+              border: 'none',
+              cursor: createMutation.isPending ? 'not-allowed' : 'pointer',
+              flexShrink: 0,
+            }}
+            onMouseEnter={(e) => {
+              if (createMutation.isPending) return;
+              const el = e.currentTarget as HTMLElement;
+              el.style.background = 'var(--e3)';
+              el.style.color = 'var(--text-mid)';
+            }}
+            onMouseLeave={(e) => {
+              const el = e.currentTarget as HTMLElement;
+              el.style.background = 'transparent';
+              el.style.color = 'var(--text-lo)';
+            }}
+            title="새 회의"
+          >
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
             </svg>
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="검색..."
-              className="w-full rounded-md py-1.5 pl-7 pr-3 text-xs outline-none"
-              style={{ background: 'var(--input-bg)', border: '1px solid var(--input-border)', color: 'var(--text-primary)' }}
-            />
-          </div>
+          </button>
         </div>
       )}
 
-      {/* Section label */}
-      <div className="collapsible px-3 pb-1 pt-1">
-        <span
-          className="text-[10px] font-medium uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          미팅 목록
-        </span>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-2 pb-2">
+      {/* 4. Meeting list — scrollable */}
+      <nav className="flex-1 overflow-y-auto">
         {meetingsQuery.isLoading && (
-          <div className="space-y-1 px-1 py-1">
+          <div className="space-y-1" style={{ padding: '4px 0' }}>
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-7 animate-pulse rounded-md" style={{ background: 'var(--sidebar-item-hover)' }} />
+              <div key={i} className="animate-pulse rounded-md"
+                style={{ height: 28, background: 'var(--e2)' }} />
             ))}
           </div>
         )}
-        {!meetingsQuery.isLoading && filtered.length === 0 && !collapsed && (
-          <p className="px-3 py-4 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-            {search ? '검색 결과 없음' : '미팅이 없습니다'}
+        {!meetingsQuery.isLoading && meetings.length === 0 && !collapsed && (
+          <p className="text-center text-xs" style={{ padding: '16px 8px', color: 'var(--text-lo)' }}>
+            미팅이 없습니다
           </p>
         )}
         <ul className="space-y-0.5">
-          {filtered.map((meeting) => (
+          {meetings.map((meeting) => (
             <MeetingRow
               key={meeting.id}
               meeting={meeting}
@@ -419,56 +531,77 @@ export function Sidebar(): JSX.Element {
         </ul>
       </nav>
 
-      {/* Navigation links */}
-      <div className="px-3 pb-1.5 space-y-0.5">
-        <Link
-          to="/search"
-          title="검색"
-          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors"
-          style={{ color: 'var(--sidebar-text)' }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--sidebar-item-hover)'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
+      {/* 5. Footer — avatar + theme toggle + logout */}
+      <div
+        className="flex items-center flex-shrink-0"
+        style={{ gap: 6, padding: '8px 4px 0', marginTop: 8 }}
+      >
+        <div
+          className="flex items-center justify-center flex-shrink-0"
+          style={{
+            width: 28, height: 28, borderRadius: 8,
+            background: 'var(--accent-subtle)',
+            color: 'var(--accent)',
+            fontSize: 10,
+            fontWeight: 700,
+          }}
+          title={user?.name ?? user?.email ?? '사용자'}
         >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
-            <circle cx="6.5" cy="6.5" r="4" stroke="currentColor" strokeWidth="1.25" />
-            <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-          </svg>
-          <span className="collapsible">검색</span>
-        </Link>
-        <Link
-          to="/settings"
-          title="설정"
-          className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs transition-colors"
-          style={{ color: 'var(--sidebar-text)' }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--sidebar-item-hover)'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'transparent'; }}
-        >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--text-muted)', flexShrink: 0 }}>
-            <path d="M8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" stroke="currentColor" strokeWidth="1.25" />
-            <path d="M13.5 8a5.5 5.5 0 0 1-.3 1.8l1.3.7-1 1.7-1.3-.8a5.6 5.6 0 0 1-1.5 1l.2 1.5h-2l.2-1.5a5.6 5.6 0 0 1-1.5-1l-1.3.8-1-1.7 1.3-.7A5.5 5.5 0 0 1 5 8c0-.6.1-1.2.3-1.8l-1.3-.7 1-1.7 1.3.8a5.6 5.6 0 0 1 1.5-1L7.6 2h2l-.2 1.5a5.6 5.6 0 0 1 1.5 1l1.3-.8 1 1.7-1.3.7c.2.6.3 1.2.3 1.8Z"
-              stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
-          </svg>
-          <span className="collapsible">설정</span>
-        </Link>
-      </div>
-
-      {/* User footer */}
-      <div className="flex items-center gap-2 px-3 py-3" style={{ borderTop: '1px solid var(--sidebar-border)' }}>
-        <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold"
-          style={{ background: 'var(--sidebar-item-active)', color: 'var(--accent)' }}>
           {initials}
         </div>
-        <span className="collapsible flex-1 truncate text-xs" style={{ color: 'var(--text-secondary)' }}>
+        <span
+          className="collapsible flex-1 truncate"
+          style={{ fontSize: 12, color: 'var(--text-mid)' }}
+        >
           {user?.name ?? user?.email ?? '사용자'}
         </span>
         <button
           type="button"
+          onClick={toggleTheme}
+          className="collapsible flex items-center justify-center rounded-md transition-colors flex-shrink-0"
+          style={{
+            width: 24, height: 24, borderRadius: 7,
+            color: 'var(--text-lo)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+          }}
+          onMouseEnter={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'var(--e3)';
+            el.style.color = 'var(--text-mid)';
+          }}
+          onMouseLeave={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'transparent';
+            el.style.color = 'var(--text-lo)';
+          }}
+          title={theme === 'dark' ? '라이트 모드' : '다크 모드'}
+        >
+          {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+        </button>
+        <button
+          type="button"
           onClick={() => { void handleSignOut(); }}
-          className="collapsible flex-shrink-0 rounded p-1 transition-colors"
-          style={{ color: 'var(--text-muted)' }}
+          className="collapsible flex items-center justify-center rounded-md transition-colors flex-shrink-0"
+          style={{
+            width: 24, height: 24, borderRadius: 7,
+            color: 'var(--text-lo)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+          }}
+          onMouseEnter={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'var(--e3)';
+            el.style.color = 'var(--text-mid)';
+          }}
+          onMouseLeave={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'transparent';
+            el.style.color = 'var(--text-lo)';
+          }}
           title="로그아웃"
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-secondary)'; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = 'var(--text-muted)'; }}
         >
           <LogoutIcon />
         </button>
