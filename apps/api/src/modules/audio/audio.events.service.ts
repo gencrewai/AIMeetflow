@@ -10,6 +10,7 @@ import { Subject, filter, type Observable } from 'rxjs'
 import type { AudioStatus } from '@meetflow/shared-types'
 import { AudioAssetsRepository } from './audio.repository'
 import { MeetingsRepository } from '../meetings/meetings.repository'
+import { MeetingsService } from '../meetings/meetings.service'
 import { TRANSCRIBE_QUEUE } from './audio.queue'
 
 export interface AudioProgressEvent {
@@ -41,7 +42,8 @@ export class AudioEventsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly config: ConfigService,
     private readonly assets: AudioAssetsRepository,
-    private readonly meetings: MeetingsRepository
+    private readonly meetings: MeetingsRepository,
+    private readonly meetingsService: MeetingsService
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -101,9 +103,11 @@ export class AudioEventsService implements OnModuleInit, OnModuleDestroy {
     // the meeting) can unblock the summary/transcript UI. Wrapped in its own
     // try/catch — audio verify must not fail because of a status update, and
     // a missing/deleted meeting shouldn't crash the queue listener.
+    let assetMeetingId: string | null = null
     try {
       const asset = await this.assets.findById(audioId)
       if (asset?.meeting_id) {
+        assetMeetingId = asset.meeting_id
         await this.meetings.updateStatus(asset.meeting_id, 'ready')
       }
     } catch (err) {
@@ -111,6 +115,23 @@ export class AudioEventsService implements OnModuleInit, OnModuleDestroy {
         `failed to transition Meeting to ready for audio ${audioId}`,
         err instanceof Error ? err.stack : String(err)
       )
+    }
+
+    // Phase C1: auto-regenerate summary if this meeting already has one.
+    // Skip silently when assetMeetingId is null (prior block already logged the error).
+    if (assetMeetingId) {
+      try {
+        const result = await this.meetingsService.enqueueSummaryIfExists(assetMeetingId)
+        if (result.enqueued) {
+          this.logger.log(`auto-enqueued summary regenerate for meeting ${assetMeetingId}`)
+        }
+      } catch (err) {
+        this.logger.warn(
+          `failed to auto-enqueue summary regenerate for meeting ${assetMeetingId}: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        )
+      }
     }
 
     this.emit(jobId, { phase: 'completed', progress: 100 })

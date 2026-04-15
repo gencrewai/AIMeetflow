@@ -171,6 +171,42 @@ export class MeetingsService {
     }
   }
 
+  /**
+   * System-triggered summary regeneration. Called by AudioEventsService after
+   * transcribe job completes, so meetings that already have a MeetingSummary
+   * get it refreshed automatically when new audio is added.
+   *
+   * Intentionally NO ownership check — this is a server-internal call, not
+   * from a user request. The public manual flow (requestSummary) remains the
+   * only user-facing entry point.
+   *
+   * Contract:
+   *  - If no MeetingSummary exists → no-op, preserves manual-button flow.
+   *  - If no current TranscriptVersion exists → no-op (should not happen after
+   *    a successful transcribe event, but be defensive).
+   *  - Otherwise → enqueue against the latest current TranscriptVersion.
+   */
+  async enqueueSummaryIfExists(meetingId: string): Promise<{ enqueued: boolean }> {
+    const existing = await this.prisma.meetingSummary.findFirst({
+      where: { meetingId },
+      select: { id: true },
+    })
+    if (!existing) return { enqueued: false }
+
+    const latest = await this.prisma.transcriptVersion.findFirst({
+      where: { meetingId, isCurrent: true },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true },
+    })
+    if (!latest) return { enqueued: false }
+
+    await this.summarizeQueue.add('summarize', {
+      meetingId,
+      transcriptVersionId: latest.id,
+    })
+    return { enqueued: true }
+  }
+
   async getSpeakers(meetingId: string, ownerId: string): Promise<SpeakerResponse[]> {
     const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
     if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
