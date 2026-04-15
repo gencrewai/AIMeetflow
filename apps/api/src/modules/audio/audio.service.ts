@@ -1,8 +1,10 @@
 import {
+  BadGatewayException,
   Inject,
   Injectable,
   Logger,
-  NotFoundException
+  NotFoundException,
+  ServiceUnavailableException
 } from '@nestjs/common'
 import { InjectQueue } from '@nestjs/bullmq'
 import type { Queue } from 'bullmq'
@@ -15,6 +17,7 @@ import {
   STORAGE_PROVIDER,
   type StorageProvider
 } from '../../common/storage/storage.provider'
+import { audioExtFromMime } from '../../common/mime/audio-ext'
 import { AudioAssetsRepository } from './audio.repository'
 import { MeetingsRepository } from '../meetings/meetings.repository'
 import { AudioEventsService } from './audio.events.service'
@@ -52,7 +55,7 @@ export class AudioService {
       throw new NotFoundException('meeting not found')
     }
 
-    const storageKey = `audio/${input.meeting_id}/${Date.now()}.webm`
+    const storageKey = `audio/${input.meeting_id}/${Date.now()}${audioExtFromMime(input.content_type)}`
     const uploadUrl = await this.storage.getUploadUrl(
       storageKey,
       input.content_type,
@@ -106,10 +109,24 @@ export class AudioService {
   ): Promise<void> {
     this.logger.log(`proxyUpload start audioId=${audioId} bytes=${buffer.length} contentType=${contentType}`)
     if (buffer.length === 0) {
-      throw new Error('proxyUpload received empty buffer — body parsing may have failed')
+      throw new BadGatewayException({
+        code: 'EMPTY_UPLOAD_BODY',
+        message: '업로드 본문이 비어 있습니다'
+      })
     }
     const asset = await this.getAssetForOwner(audioId, ownerId)
-    await this.storage.uploadBuffer(asset.storage_key, buffer, contentType)
+    try {
+      await this.storage.uploadBuffer(asset.storage_key, buffer, contentType)
+    } catch (err) {
+      this.logger.error(
+        `storage upload failed audioId=${audioId}: ${(err as Error).message}`,
+        err instanceof Error ? err.stack : undefined
+      )
+      throw new BadGatewayException({
+        code: 'STORAGE_UPLOAD_FAILED',
+        message: '오디오 저장소에 업로드하지 못했습니다'
+      })
+    }
     this.logger.log(`proxyUpload done audioId=${audioId} bytes=${buffer.length}`)
   }
 
@@ -122,22 +139,38 @@ export class AudioService {
     // meeting presence already verified by getAssetForOwner, but TS narrow.
     if (!meeting) throw new NotFoundException('meeting not found')
 
-    const job = await this.transcribeQueue.add(
-      'transcribe',
-      {
-        audioAssetId: asset.id,
-        storageKey: asset.storage_key,
-        meetingId: asset.meeting_id,
-        userId: ownerId,
-        language: meeting.language
-      },
-      {
-        removeOnComplete: { age: 3600, count: 100 },
-        removeOnFail: { age: 24 * 3600 }
-      }
-    )
+    let job
+    try {
+      job = await this.transcribeQueue.add(
+        'transcribe',
+        {
+          audioAssetId: asset.id,
+          storageKey: asset.storage_key,
+          meetingId: asset.meeting_id,
+          userId: ownerId,
+          language: meeting.language
+        },
+        {
+          removeOnComplete: { age: 3600, count: 100 },
+          removeOnFail: { age: 24 * 3600 }
+        }
+      )
+    } catch (err) {
+      this.logger.error(
+        `transcribe enqueue failed audioId=${asset.id}: ${(err as Error).message}`,
+        err instanceof Error ? err.stack : undefined
+      )
+      throw new ServiceUnavailableException({
+        code: 'TRANSCRIBE_ENQUEUE_FAILED',
+        message: '전사 작업 시작에 실패했습니다'
+      })
+    }
     if (!job.id) {
-      throw new Error('BullMQ did not return a job id — cannot track progress')
+      this.logger.error(`BullMQ returned no job id audioId=${asset.id}`)
+      throw new ServiceUnavailableException({
+        code: 'TRANSCRIBE_ENQUEUE_FAILED',
+        message: '전사 작업 시작에 실패했습니다'
+      })
     }
     this.events.register(job.id, asset.id)
     this.logger.log(`enqueued transcribe jobId=${job.id} audioId=${asset.id}`)

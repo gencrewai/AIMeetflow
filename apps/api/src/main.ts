@@ -84,6 +84,7 @@ import express from 'express'
 import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import { AppModule } from './app.module'
+import { HttpExceptionFilter } from './common/filters/http-exception.filter'
 
 async function bootstrap(): Promise<void> {
   const logger = new Logger('Bootstrap')
@@ -126,6 +127,11 @@ async function bootstrap(): Promise<void> {
       transform: true
     })
   )
+
+  // Global exception filter — normalizes every error to `{ code, message }`
+  // so the frontend can surface stage-specific failure reasons (presign /
+  // upload / transcribe) to the user. See Phase A / upload visibility work.
+  app.useGlobalFilters(new HttpExceptionFilter())
 
   // CORS — allow web app with credentials so refresh cookie can flow
   const corsOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:3030'

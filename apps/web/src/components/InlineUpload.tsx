@@ -82,24 +82,54 @@ export function InlineUpload({ meetingId, onFileFinished }: InlineUploadProps): 
 
   const uploadOne = useCallback(
     async (entry: FileEntry): Promise<void> => {
+      // Three discrete stages — each failure is attributed to its stage so the
+      // user sees *where* the upload broke (presign / transfer / transcribe)
+      // rather than a generic "upload failed".
+      const describe = (err: unknown): string => {
+        if (err instanceof ApiError) {
+          return err.code && err.code !== 'http_error' ? `${err.code}: ${err.message}` : err.message;
+        }
+        return err instanceof Error ? err.message : 'unknown error';
+      };
+
+      updateFile(entry.id, { status: 'uploading', error: undefined });
+
+      // Stage 1 — request presigned upload URL / allocate asset row.
+      let audioAssetId: string;
       try {
-        updateFile(entry.id, { status: 'uploading' });
         const presigned = await api.audio.requestUploadUrl({
           meeting_id: meetingId,
           content_type: entry.mime,
           size_bytes: entry.file.size,
         });
-        await api.audio.proxyUpload(presigned.audio_asset_id, entry.file, entry.mime);
-        updateFile(entry.id, { status: 'transcribing' });
-        await api.audio.startTranscribe(presigned.audio_asset_id);
-        updateFile(entry.id, { status: 'done' });
+        audioAssetId = presigned.audio_asset_id;
       } catch (err) {
-        const msg =
-          err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'upload failed';
-        updateFile(entry.id, { status: 'error', error: msg });
-      } finally {
+        updateFile(entry.id, { status: 'error', error: `URL 발급 실패: ${describe(err)}` });
         onFileFinished?.();
+        return;
       }
+
+      // Stage 2 — transfer bytes to the API proxy.
+      try {
+        await api.audio.proxyUpload(audioAssetId, entry.file, entry.mime);
+      } catch (err) {
+        updateFile(entry.id, { status: 'error', error: `업로드 전송 실패: ${describe(err)}` });
+        onFileFinished?.();
+        return;
+      }
+
+      // Stage 3 — kick off the transcription job.
+      updateFile(entry.id, { status: 'transcribing' });
+      try {
+        await api.audio.startTranscribe(audioAssetId);
+      } catch (err) {
+        updateFile(entry.id, { status: 'error', error: `전사 시작 실패: ${describe(err)}` });
+        onFileFinished?.();
+        return;
+      }
+
+      updateFile(entry.id, { status: 'done' });
+      onFileFinished?.();
     },
     [meetingId, onFileFinished],
   );
