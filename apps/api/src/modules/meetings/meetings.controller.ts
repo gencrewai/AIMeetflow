@@ -16,11 +16,13 @@ import {
   CreateMeetingRequestSchema,
   EditTranscriptRequestSchema,
   ListMeetingsQuerySchema,
+  RealtimeTranscriptRequestSchema,
   UpdateMeetingRequestSchema,
   type CreateMeetingRequest,
   type EditTranscriptRequest,
   type ListMeetingsQuery,
   type MeetingResponse,
+  type RealtimeTranscriptRequest,
   type SpeakerResponse,
   type UpdateMeetingRequest
 } from '@meetflow/shared-types'
@@ -124,6 +126,25 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<{ status: 'enqueued'; transcript_version_id: string; job_id: string }> {
     return this.meetings.requestSummary(id, ownerId)
+  }
+
+  /**
+   * Persist a realtime STT session (record-first flow) as a new
+   * TranscriptVersion.
+   *
+   * FAIL-002 guard: pipes are PARAMETER-LEVEL only. Method-level @UsePipes
+   * would apply to @CurrentUser('id') (plain string) and @Param('id')
+   * (UUID string) as well as @Body, causing Zod to fail at the root. Mirrors
+   * editTranscript's pattern exactly.
+   */
+  @Post(':id/realtime-transcript')
+  @HttpCode(HttpStatus.OK)
+  async saveRealtimeTranscript(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(new ZodValidationPipe(RealtimeTranscriptRequestSchema)) body: RealtimeTranscriptRequest
+  ): Promise<TranscriptResponse> {
+    return this.meetings.saveRealtimeTranscript(id, ownerId, body.sentences)
   }
 
   @Get(':id/speakers')

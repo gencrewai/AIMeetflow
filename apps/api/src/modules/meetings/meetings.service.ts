@@ -273,6 +273,88 @@ export class MeetingsService {
     }
   }
 
+  /**
+   * Persist an in-browser realtime STT session as a new TranscriptVersion.
+   *
+   * Record-first flow: the browser collects completed sentences via the
+   * realtime STT socket while recording. On stop, the web client posts the
+   * full sentence array here so users returning to the meeting see the same
+   * transcript as file-upload flows, and the summary worker can operate on it
+   * uniformly.
+   *
+   * Version bumping mirrors editTranscript: the previous isCurrent version
+   * (if any) is flipped to false and a new version is created with
+   * isCurrent=true. Segment timings are coarse (1s/sentence) — the realtime
+   * path does not have word-level timestamps; this is a deliberate trade-off
+   * for simplicity until the realtime socket carries timing.
+   */
+  async saveRealtimeTranscript(
+    meetingId: string,
+    ownerId: string,
+    sentences: string[]
+  ): Promise<TranscriptResponse> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const prior = await this.transcripts.findCurrentVersion(meetingId)
+    const nextVersion = (prior?.version ?? 0) + 1
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      if (prior) {
+        await tx.transcriptVersion.update({
+          where: { id: prior.id },
+          data: { isCurrent: false }
+        })
+      }
+
+      const created = await tx.transcriptVersion.create({
+        data: {
+          meetingId,
+          version: nextVersion,
+          isCurrent: true,
+          editedBy: ownerId,
+        }
+      })
+
+      const segmentData = sentences.map((text, idx) => ({
+        versionId: created.id,
+        meetingId,
+        speakerId: null,
+        startMs: idx * 1000,
+        endMs: (idx + 1) * 1000,
+        text,
+      }))
+
+      await tx.transcriptSegment.createMany({ data: segmentData })
+
+      await tx.meeting.update({
+        where: { id: meetingId },
+        data: { status: 'ready' }
+      })
+
+      return tx.transcriptVersion.findUniqueOrThrow({
+        where: { id: created.id },
+        include: {
+          segments: {
+            orderBy: { startMs: 'asc' },
+            include: { speaker: true }
+          }
+        }
+      })
+    })
+
+    return {
+      version_id: result.id,
+      segments: result.segments.map((s) => ({
+        start_ms: s.startMs,
+        end_ms: s.endMs,
+        text: s.text,
+        speaker_id: s.speakerId ?? null,
+        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+      })),
+    }
+  }
+
   async getTranscript(meetingId: string, ownerId: string): Promise<TranscriptResponse | null> {
     // Ownership check first
     const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
