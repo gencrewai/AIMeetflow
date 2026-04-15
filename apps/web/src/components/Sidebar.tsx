@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CreateMeetingRequest, MeetingLanguage, MeetingResponse } from '@meetflow/shared-types';
+import type { MeetingResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
@@ -16,12 +16,6 @@ const STATUS_DOT: Record<string, string> = {
   ready: 'bg-emerald-400',
   failed: 'bg-red-400',
 };
-
-function defaultTitle(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-}
 
 // ---------- icons ----------
 function MeetingIcon({ active }: { active: boolean }): JSX.Element {
@@ -193,24 +187,21 @@ export function Sidebar(): JSX.Element {
   const { logout, user } = useAuth();
   const { theme, toggle: toggleTheme } = useTheme();
 
-  const [showForm, setShowForm] = useState(false);
-  const [title, setTitle] = useState('');
-  const [language, setLanguage] = useState<MeetingLanguage>('ko');
   const [search, setSearch] = useState('');
+
+  // "새 회의" → immediately create an empty Meeting and route to its detail page
+  // (where the user can record live or upload files). Replaces the modal flow.
+  const createMutation = useMutation({
+    mutationFn: () => api.meetings.create({ title: '제목 없는 회의', language: 'ko' }),
+    onSuccess: (meeting) => {
+      void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
+      navigate(`/meetings/${meeting.id}`);
+    },
+  });
 
   const meetingsQuery = useQuery<MeetingResponse[], ApiError>({
     queryKey: MEETINGS_QUERY_KEY,
     queryFn: () => api.meetings.list(),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: (input: CreateMeetingRequest) => api.meetings.create(input),
-    onSuccess: (created) => {
-      setTitle('');
-      setShowForm(false);
-      void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
-      navigate(`/meetings/${created.id}`);
-    },
   });
 
   const deleteMutation = useMutation({
@@ -228,12 +219,6 @@ export function Sidebar(): JSX.Element {
       void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
     },
   });
-
-  const handleCreate = (e: React.FormEvent): void => {
-    e.preventDefault();
-    const finalTitle = title.trim() || defaultTitle();
-    createMutation.mutate({ title: finalTitle, language });
-  };
 
   const handleSignOut = async (): Promise<void> => {
     await logout();
@@ -279,55 +264,19 @@ export function Sidebar(): JSX.Element {
       <div className="px-3 pt-3 pb-1">
         <button
           type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors"
+          onClick={() => createMutation.mutate()}
+          disabled={createMutation.isPending}
+          className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors disabled:opacity-50"
           style={{
-            background: showForm ? 'var(--accent-subtle)' : 'var(--sidebar-item-hover)',
-            color: showForm ? 'var(--accent)' : 'var(--text-secondary)',
+            background: 'var(--accent)',
+            color: 'var(--on-accent)',
           }}
         >
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
           </svg>
-          새 미팅
+          {createMutation.isPending ? '생성 중…' : '새 회의'}
         </button>
-
-        {showForm && (
-          <form
-            onSubmit={handleCreate}
-            className="mt-1.5 rounded-md p-2.5 space-y-2"
-            style={{ background: 'var(--sidebar-item-hover)', border: '1px solid var(--sidebar-border)' }}
-          >
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={defaultTitle()}
-              autoFocus
-              className="w-full rounded bg-transparent px-0 py-0.5 text-xs outline-none"
-              style={{ color: 'var(--text-primary)', caretColor: 'var(--accent)' }}
-            />
-            <div className="flex items-center gap-1.5">
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as MeetingLanguage)}
-                className="flex-1 rounded px-1.5 py-1 text-xs outline-none"
-                style={{ background: 'var(--input-bg)', color: 'var(--text-secondary)', border: '1px solid var(--input-border)' }}
-              >
-                <option value="ko">한국어</option>
-                <option value="en">English</option>
-              </select>
-              <button
-                type="submit"
-                disabled={createMutation.isPending}
-                className="rounded px-2.5 py-1 text-xs font-medium disabled:opacity-50"
-                style={{ background: 'var(--accent)', color: '#fff' }}
-              >
-                {createMutation.isPending ? '...' : '생성'}
-              </button>
-            </div>
-          </form>
-        )}
       </div>
 
       {/* Search */}
@@ -433,6 +382,7 @@ export function Sidebar(): JSX.Element {
           <LogoutIcon />
         </button>
       </div>
+
     </aside>
   );
 }

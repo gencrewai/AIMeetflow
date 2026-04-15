@@ -108,6 +108,24 @@ export class MeetingsController {
     return this.meetings.getSummary(id, ownerId)
   }
 
+  /**
+   * Manually enqueue summary generation for a meeting.
+   *
+   * FAIL-002 guard: ParseUUIDPipe is attached at the @Param() level, NOT via
+   * method-level @UsePipes, because @CurrentUser('id') is a plain string and
+   * a method-level pipe would run it through ParseUUIDPipe as well.
+   *
+   * 202 Accepted — the job runs asynchronously on the worker.
+   */
+  @Post(':id/summarize')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async summarize(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+  ): Promise<{ status: 'enqueued'; transcript_version_id: string; job_id: string }> {
+    return this.meetings.requestSummary(id, ownerId)
+  }
+
   @Get(':id/speakers')
   async getSpeakers(
     @CurrentUser('id') ownerId: string,

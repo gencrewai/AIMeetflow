@@ -23,8 +23,11 @@ export class SummarizeService {
       `summarize.run meeting=${data.meetingId} transcript=${data.transcriptVersionId}`,
     );
 
-    // 1. Fetch transcript text from DB.
-    const transcriptText = await this.fetchTranscriptText(data.transcriptVersionId);
+    // 1. Fetch transcript text from DB. Aggregates all current TranscriptVersions
+    //    of the meeting so a single shared summary covers every uploaded audio
+    //    file (multi-file meeting flow). The transcriptVersionId on data is
+    //    used only as the persistence key for upsert.
+    const transcriptText = await this.fetchMeetingTranscriptText(data.meetingId);
 
     // 2. LLM-INPUT-BARRIER: all LLM inputs must be sanitized here.
     //    No code path may call llm.summarize() with raw text.
@@ -33,29 +36,37 @@ export class SummarizeService {
     // 3. Call the LLM adapter with the sanitized text only.
     const llmResult = await this.llm.summarize(sanitizedText);
 
-    // 4. Persist summary to DB (upsert — idempotent on re-run).
-    await this.prisma.meetingSummary.upsert({
-      where: {
-        // Unique constraint via composite uniqueness: meetingId + transcriptVersionId.
-        // Prisma does not auto-generate a named unique for this pair, so we use
-        // findFirst + create/update pattern instead.
-        // Workaround: use the first matching record's id or create new.
-        id: await this.findExistingSummaryId(data.meetingId, data.transcriptVersionId),
-      },
-      update: {
-        summary: llmResult.summary,
-        decisions: llmResult.decisions,
-        actionItems: llmResult.actionItems,
-        isOutdated: false,
-      },
-      create: {
-        meetingId: data.meetingId,
-        transcriptVersionId: data.transcriptVersionId,
-        summary: llmResult.summary,
-        decisions: llmResult.decisions,
-        actionItems: llmResult.actionItems,
-        isOutdated: false,
-      },
+    // 4. Persist summary to DB. There is no @@unique([meetingId, transcriptVersionId])
+    //    on MeetingSummary, so a true upsert isn't available. Wrap findFirst + update/create
+    //    in a transaction to close the TOCTOU window between the lookup and the write
+    //    (concurrent re-runs of the same job would otherwise create duplicate rows).
+    await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.meetingSummary.findFirst({
+        where: { meetingId: data.meetingId, transcriptVersionId: data.transcriptVersionId },
+        select: { id: true },
+      });
+      if (existing) {
+        await tx.meetingSummary.update({
+          where: { id: existing.id },
+          data: {
+            summary: llmResult.summary,
+            decisions: llmResult.decisions,
+            actionItems: llmResult.actionItems,
+            isOutdated: false,
+          },
+        });
+      } else {
+        await tx.meetingSummary.create({
+          data: {
+            meetingId: data.meetingId,
+            transcriptVersionId: data.transcriptVersionId,
+            summary: llmResult.summary,
+            decisions: llmResult.decisions,
+            actionItems: llmResult.actionItems,
+            isOutdated: false,
+          },
+        });
+      }
     });
 
     this.logger.log(
@@ -69,14 +80,22 @@ export class SummarizeService {
   }
 
   /**
-   * Load transcript text from DB by joining TranscriptVersion → TranscriptSegments.
+   * Load transcript text for an ENTIRE meeting by aggregating segments across
+   * all current TranscriptVersions of the meeting. Supports the multi-file
+   * meeting flow where one Meeting can have several AudioAssets, each
+   * producing its own TranscriptVersion, but a single shared MeetingSummary.
+   *
    * Format: "화자 A: 세그먼트 텍스트\n화자 B: 세그먼트 텍스트\n..."
-   * Falls back to stub text if no version or segments are found.
+   * Segments are ordered by versionId then startMs so each file's transcript
+   * stays contiguous.
    */
-  private async fetchTranscriptText(transcriptVersionId: string): Promise<string> {
+  private async fetchMeetingTranscriptText(meetingId: string): Promise<string> {
     const segments = await this.prisma.transcriptSegment.findMany({
-      where: { versionId: transcriptVersionId },
-      orderBy: { startMs: 'asc' },
+      where: {
+        meetingId,
+        version: { isCurrent: true },
+      },
+      orderBy: [{ versionId: 'asc' }, { startMs: 'asc' }],
       select: {
         text: true,
         speaker: {
@@ -87,9 +106,9 @@ export class SummarizeService {
 
     if (segments.length === 0) {
       this.logger.warn(
-        `fetchTranscriptText — no segments for version=${transcriptVersionId}`,
+        `fetchMeetingTranscriptText — no segments for meeting=${meetingId}`,
       );
-      return `[transcript not available for ${transcriptVersionId}]`;
+      return `[transcript not available for meeting ${meetingId}]`;
     }
 
     return segments
@@ -100,20 +119,4 @@ export class SummarizeService {
       .join('\n');
   }
 
-  /**
-   * Find the id of an existing MeetingSummary for the given meeting+version pair.
-   * Returns a sentinel UUID that triggers the `create` branch of upsert when not found.
-   */
-  private async findExistingSummaryId(
-    meetingId: string,
-    transcriptVersionId: string,
-  ): Promise<string> {
-    const existing = await this.prisma.meetingSummary.findFirst({
-      where: { meetingId, transcriptVersionId },
-      select: { id: true },
-    });
-    // When not found, return a nil UUID so Prisma's upsert where: { id } finds nothing
-    // and falls through to the create branch.
-    return existing?.id ?? '00000000-0000-0000-0000-000000000000';
-  }
 }

@@ -233,6 +233,11 @@ export const api = {
       request<TranscriptResponse | null>(`meetings/${id}/transcript`),
     getSummary: (id: string) =>
       request<SummaryResponse>(`meetings/${id}/summary`),
+    requestSummary: (id: string) =>
+      request<{ status: 'enqueued'; transcript_version_id: string; job_id: string }>(
+        `meetings/${id}/summarize`,
+        { method: 'POST' },
+      ),
     getSpeakers: (id: string) =>
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
     editTranscript: (id: string, body: EditTranscriptRequest) =>

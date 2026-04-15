@@ -1,0 +1,87 @@
+{
+  "$schema": "https://schemas.meetflow.local/design-tokens/v1",
+  "source": "ui-prototypes/proto-meeting-detail-product.html",
+  "extractedAt": "2026-04-15",
+  "themes": {
+    "dark": {
+      "colors": {
+        "bg": "#111113",
+        "elevation": {
+          "e1": "rgba(255,255,255,0.03)",
+          "e2": "rgba(255,255,255,0.06)",
+          "e3": "rgba(255,255,255,0.10)"
+        },
+        "border": {
+          "default": "rgba(255,255,255,0.07)",
+          "subtle": "rgba(255,255,255,0.04)"
+        },
+        "text": {
+          "hi": "rgba(255,255,255,0.92)",
+          "mid": "rgba(255,255,255,0.52)",
+          "lo": "rgba(255,255,255,0.24)"
+        },
+        "accent": {
+          "default": "#7c5af5",
+          "hover": "#6b48e8",
+          "glow": "rgba(124,90,245,0.18)",
+          "subtle": "rgba(124,90,245,0.10)"
+        },
+        "status": {
+          "green": "#30c87c",
+          "greenSubtle": "rgba(48,200,124,0.12)",
+          "red": "#f05858",
+          "redSubtle": "rgba(240,88,88,0.10)",
+          "amber": "#f0a840"
+        }
+      },
+      "shadows": {
+        "card": "0 0 0 1px rgba(255,255,255,0.05), 0 1px 3px rgba(0,0,0,0.20)",
+        "float": "0 8px 28px rgba(0,0,0,0.36), 0 0 0 1px rgba(255,255,255,0.05)"
+      }
+    },
+    "light": {
+      "colors": {
+        "bg": "#f5f5f7",
+        "elevation": { "e1": "#ffffff", "e2": "#f9f9fb", "e3": "#f2f2f5" },
+        "border": { "default": "rgba(0,0,0,0.08)", "subtle": "rgba(0,0,0,0.05)" },
+        "text": {
+          "hi": "rgba(0,0,0,0.88)",
+          "mid": "rgba(0,0,0,0.48)",
+          "lo": "rgba(0,0,0,0.28)"
+        },
+        "accent": {
+          "default": "#6644e8",
+          "hover": "#5534d8",
+          "glow": "rgba(102,68,232,0.12)",
+          "subtle": "rgba(102,68,232,0.07)"
+        },
+        "status": {
+          "green": "#28a86c",
+          "greenSubtle": "rgba(40,168,108,0.08)",
+          "red": "#e04848",
+          "redSubtle": "rgba(224,72,72,0.08)",
+          "amber": "#c88428"
+        }
+      },
+      "shadows": {
+        "card": "0 0 0 1px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.06)",
+        "float": "0 8px 32px rgba(0,0,0,0.14), 0 0 0 1px rgba(0,0,0,0.06)"
+      }
+    }
+  },
+  "typography": {
+    "fontFamily": "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    "featureSettings": "\"ss01\", \"cv05\"",
+    "baseSize": "14px"
+  },
+  "radius": { "default": "14px" },
+  "spacing": { "unit": "4px" },
+  "principles": {
+    "statusColors": "Use muted variants (Radix step 8). Never raw saturated greens/reds for repeating status badges.",
+    "accentUsage": "Reserved for primary CTAs. Forbidden for progress/loading indicators (use --text-mid instead).",
+    "stateContainers": "Independent containers per state (idle/processing/error/done). No nesting; toggle with display.",
+    "badges": "Pick ONE of {bg, border, text-color}. Never combine all three.",
+    "ghostButton": "Use for cancel/stop/close actions. Reserve destructive variant for irreversible deletes.",
+    "noDuplicateInfo": "Same info should not appear in two places at once (e.g., header REC pill replaces inline status badge during recording)."
+  }
+}
