@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow/shared-types';
@@ -7,15 +7,24 @@ import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { AppLayout } from '../components/AppLayout';
 import { InlineUpload } from '../components/InlineUpload';
 
-// ─── types ───────────────────────────────────────────────────────────────────
-const STATUS_CONFIG: Record<string, { label: string; color: string }> = {
-  draft: { label: '초안', color: 'var(--text-muted)' },
-  recording: { label: '녹음 중', color: 'var(--info)' },
-  uploaded: { label: '업로드됨', color: 'var(--status-pending)' },
-  processing: { label: '처리 중', color: 'var(--info)' },
-  ready: { label: '완료', color: 'var(--status-done)' },
-  failed: { label: '실패', color: 'var(--status-failed)' },
+// ─── status → state-pill mapping ─────────────────────────────────────────────
+// Prototype pills: state-draft / state-active / state-ready / state-fail
+const PILL_CONFIG: Record<string, { klass: string; label: string; dot: string }> = {
+  draft:      { klass: 'state-draft',  label: '초안',   dot: 'var(--text-lo)' },
+  recording:  { klass: 'state-active', label: '녹음 중', dot: 'var(--accent)' },
+  uploaded:   { klass: 'state-active', label: '처리 중', dot: 'var(--accent)' },
+  processing: { klass: 'state-active', label: '처리 중', dot: 'var(--accent)' },
+  ready:      { klass: 'state-ready',  label: '완료',   dot: 'var(--green)' },
+  failed:     { klass: 'state-fail',   label: '실패',   dot: 'var(--red)' },
 };
+
+type TabKey = 'transcript' | 'summary' | 'actions' | 'chat';
+const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
+  { key: 'transcript', label: '전사' },
+  { key: 'summary', label: '요약' },
+  { key: 'actions', label: '액션 아이템' },
+  { key: 'chat', label: '채팅' },
+];
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 function formatDuration(ms: number): string {
@@ -30,9 +39,24 @@ function formatMs(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 }
 
+function formatDateKR(iso: string | null | undefined): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '-';
+  const y = d.getFullYear();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const da = String(d.getDate()).padStart(2, '0');
+  return `${y}-${mo}-${da}`;
+}
+
+function formatTimeKR(iso: string | null | undefined): string {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+}
+
 // ─── speaker badge ───────────────────────────────────────────────────────────
-// Resolved at render time from CSS variables (--speaker-1..6 in index.css). Length and
-// order must stay in sync with the token block — adding/removing reshuffles assignments.
 const SPEAKER_COLORS = [
   'var(--speaker-1)',
   'var(--speaker-2)',
@@ -44,157 +68,30 @@ const SPEAKER_COLORS = [
 
 function speakerColor(label: string | null): string {
   if (!label) return 'var(--text-muted)';
-  // derive index from label characters for stable colour assignment
   let n = 0;
   for (let i = 0; i < label.length; i++) n += label.charCodeAt(i);
   return SPEAKER_COLORS[n % SPEAKER_COLORS.length];
 }
 
-function SpeakerBadge({ label }: { label: string }): JSX.Element {
-  const color = speakerColor(label);
-  // color-mix gives us the bg/border alpha tints over a CSS variable colour
-  // (~13% / 27% match the prior `${hex}22` / `${hex}44` aesthetic).
-  return (
-    <span
-      className="flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{
-        background: `color-mix(in srgb, ${color} 13%, transparent)`,
-        color,
-        border: `1px solid color-mix(in srgb, ${color} 27%, transparent)`,
-      }}
-    >
-      {label}
-    </span>
-  );
-}
-
-// ─── meeting summary section ──────────────────────────────────────────────────
-function SummarySection({ summary }: { summary: MeetingSummary }): JSX.Element {
-  const [open, setOpen] = useState(true);
-
-  return (
-    <section
-      className="rounded-xl"
-      style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-    >
-      {/* header */}
-      <div
-        className="flex cursor-pointer items-center justify-between px-5 py-3.5"
-        onClick={() => setOpen((v) => !v)}
-        role="button"
-        aria-expanded={open}
-      >
-        <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          회의록
-        </span>
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          aria-hidden="true"
-          className="transition-transform"
-          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', color: 'var(--text-muted)' }}
-        >
-          <path d="M6 9l6 6 6-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
-
-      {open && (
-        <div style={{ borderTop: '1px solid var(--main-border)' }}>
-          {/* outdated warning */}
-          {summary.is_outdated && (
-            <div
-              className="flex items-center gap-2 px-5 py-2.5 text-xs"
-              style={{
-                background: 'var(--amber-subtle)',
-                borderBottom: '1px solid color-mix(in srgb, var(--amber) 22%, transparent)',
-                color: 'var(--amber)',
-              }}
-            >
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M8 1.5L14.5 13H1.5L8 1.5z" stroke="currentColor" strokeWidth="1.25" strokeLinejoin="round" />
-                <path d="M8 6v3.5M8 11.5h.01" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
-              </svg>
-              전사가 수정되어 회의록이 최신이 아닐 수 있습니다
-            </div>
-          )}
-
-          <div className="space-y-5 px-5 py-4">
-            {/* summary */}
-            <div>
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                <span>📝</span> 요약
-              </p>
-              <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                {summary.summary}
-              </p>
-            </div>
-
-            {/* decisions */}
-            {summary.decisions.length > 0 && (
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  <span>✅</span> 결정사항
-                </p>
-                <ul className="space-y-1">
-                  {summary.decisions.map((d, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      <span className="mt-1 flex-shrink-0 text-[10px]" style={{ color: 'var(--text-muted)' }}>•</span>
-                      <span>{d}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* action items */}
-            {summary.action_items.length > 0 && (
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                  <span>🎯</span> 액션아이템
-                </p>
-                <ul className="space-y-1.5">
-                  {summary.action_items.map((item, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      <span
-                        className="mt-0.5 flex-shrink-0 rounded border text-[10px] px-0.5"
-                        style={{ borderColor: 'var(--main-border)', color: 'var(--text-muted)' }}
-                      >
-                        ☐
-                      </span>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
 // ─── icons ───────────────────────────────────────────────────────────────────
-function MicIcon({ size = 20 }: { size?: number }): JSX.Element {
+function MicIcon({ size = 14 }: { size?: number }): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="9" y="2" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <rect x="9" y="2" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5 10a7 7 0 0 0 14 0M12 19v3M8 22h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
 
 function StopIcon(): JSX.Element {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <rect x="4" y="4" width="16" height="16" rx="3" fill="currentColor" />
     </svg>
   );
 }
 
-// ─── language toggle ──────────────────────────────────────────────────────────
+// ─── lang toggle (proto style) ───────────────────────────────────────────────
 function LangToggle({
   value,
   onChange,
@@ -203,20 +100,13 @@ function LangToggle({
   onChange: (l: MeetingLanguage) => void;
 }): JSX.Element {
   return (
-    <div
-      className="flex rounded-lg p-0.5 text-xs font-medium"
-      style={{ background: 'var(--main-surface-2)', border: '1px solid var(--main-border)' }}
-    >
+    <div className="lang-toggle">
       {(['ko', 'en'] as MeetingLanguage[]).map((lang) => (
         <button
           key={lang}
           type="button"
+          className={`lang-btn${value === lang ? ' active' : ''}`}
           onClick={() => onChange(lang)}
-          className="rounded-md px-3 py-1 transition-colors"
-          style={{
-            background: value === lang ? 'var(--accent)' : 'transparent',
-            color: value === lang ? 'var(--on-accent)' : 'var(--text-muted)',
-          }}
         >
           {lang === 'ko' ? '한국어' : 'English'}
         </button>
@@ -233,25 +123,22 @@ function MeetingDetailPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<MeetingLanguage>('ko');
   const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
+  const [activeTab, setActiveTab] = useState<TabKey>('transcript');
 
-  // realtime transcription for in-page microphone recording. File uploads
-  // happen through InlineUpload below — both attach to the same meetingId.
+  // Local title editing — commits via the existing update API (title field).
+  const [titleDraft, setTitleDraft] = useState<string>('');
+  const [titleDirty, setTitleDirty] = useState(false);
+
+  // realtime transcription for in-page microphone recording.
   const rt = useRealtimeTranscription();
 
   const meetingQuery = useQuery<MeetingResponse, ApiError>({
     queryKey: ['meeting', meetingId],
     queryFn: () => api.meetings.get(meetingId!),
     enabled: !!meetingId,
-    // Poll every 3s until the meeting reaches 'ready' (backend transitions
-    // status in AudioEventsService#handleCompleted). Stop polling once ready
-    // to avoid wasted traffic.
     refetchInterval: (query) => (query.state.data?.status === 'ready' ? false : 3000),
   });
 
-  // Summary is now manually triggered via `summarizeMutation` below (POST
-  // /meetings/:id/summarize). We only poll the GET endpoint while a summary
-  // request is in flight (summaryRequested=true AND no summary row yet);
-  // otherwise just fetch once on mount.
   const [summaryRequested, setSummaryRequested] = useState(false);
   const summaryQuery = useQuery({
     queryKey: ['meeting-summary', meetingId],
@@ -261,7 +148,6 @@ function MeetingDetailPage(): JSX.Element {
       summaryRequested && query.state.data?.data == null ? 3000 : false,
   });
 
-  // Once a summary row appears after a manual request, stop the polling flag.
   useEffect(() => {
     if (summaryQuery.data?.data && summaryRequested) {
       setSummaryRequested(false);
@@ -279,13 +165,13 @@ function MeetingDetailPage(): JSX.Element {
     },
   });
 
-  // sync language from meeting data on first load
   useEffect(() => {
-    if (meetingQuery.data) setLanguage(meetingQuery.data.language);
-  }, [meetingQuery.data]);
+    if (meetingQuery.data) {
+      setLanguage(meetingQuery.data.language);
+      if (!titleDirty) setTitleDraft(meetingQuery.data.title);
+    }
+  }, [meetingQuery.data, titleDirty]);
 
-  // Load persisted transcript on mount / when meeting becomes ready, so users
-  // returning to a completed meeting see segments without manual refresh.
   useEffect(() => {
     if (!meetingId) return;
     if (meetingQuery.data?.status !== 'ready') return;
@@ -294,10 +180,19 @@ function MeetingDetailPage(): JSX.Element {
     });
   }, [meetingId, meetingQuery.data?.status]);
 
-  // update language on server when toggled
   const langMutation = useMutation({
     mutationFn: (lang: MeetingLanguage) => api.meetings.update(meetingId!, { language: lang }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] }),
+  });
+
+  const titleMutation = useMutation({
+    mutationFn: (title: string) => api.meetings.update(meetingId!, { title }),
+    onSuccess: () => {
+      setTitleDirty(false);
+      void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+      void queryClient.invalidateQueries({ queryKey: ['meetings'] });
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : '제목 저장 실패'),
   });
 
   const handleLangChange = (lang: MeetingLanguage): void => {
@@ -305,10 +200,15 @@ function MeetingDetailPage(): JSX.Element {
     langMutation.mutate(lang);
   };
 
-  // Note: per-audio SSE progress subscription is not wired here yet. Upload
-  // progress is shown inline by InlineUpload (per-file status). When a future
-  // iteration adds an AudioAsset list to the page, SSE per asset can be
-  // restored to surface transcribe progress beyond the upload step.
+  const commitTitle = (): void => {
+    const t = titleDraft.trim();
+    if (!t || !meetingQuery.data) return;
+    if (t === meetingQuery.data.title) {
+      setTitleDirty(false);
+      return;
+    }
+    titleMutation.mutate(t);
+  };
 
   // ── realtime recording flow ───────────────────────────────────────────────
   const startRecording = async (): Promise<void> => {
@@ -321,15 +221,9 @@ function MeetingDetailPage(): JSX.Element {
   };
 
   const stopRecording = (): void => {
-    // Snapshot sentences before rt.stop() tears down the session. The hook's
-    // state update is async, but `rt.sentences` is the committed array at
-    // this render — safe to read synchronously.
     const captured = rt.sentences.slice();
     rt.stop();
     if (meetingId && captured.length > 0) {
-      // Fire-and-forget persist so the UI doesn't block on the POST. Errors
-      // surface as a toast/error banner but do not throw (recording already
-      // succeeded; persisting the text is a best-effort follow-up).
       void api.meetings
         .saveRealtimeTranscript(meetingId, captured)
         .then(() => {
@@ -340,7 +234,7 @@ function MeetingDetailPage(): JSX.Element {
           setError(
             err instanceof Error
               ? `전사 저장 실패: ${err.message}`
-              : '전사 저장에 실패했습니다'
+              : '전사 저장에 실패했습니다',
           );
         });
     }
@@ -350,7 +244,23 @@ function MeetingDetailPage(): JSX.Element {
   const recordingMs = rt.elapsedMs;
   const { connecting, sessionReady, volume } = rt;
   const meeting = meetingQuery.data;
-  const statusCfg = meeting ? (STATUS_CONFIG[meeting.status] ?? { label: meeting.status, color: 'var(--text-muted)' }) : null;
+  const summaryData: MeetingSummary | undefined = summaryQuery.data?.data ?? undefined;
+
+  // Derived: transcript duration (max end_ms), speakers, segment count
+  const { durationMs, speakers } = useMemo(() => {
+    if (transcript.length === 0) return { durationMs: 0, speakers: [] as string[] };
+    const dur = transcript.reduce((acc, s) => Math.max(acc, s.end_ms ?? 0), 0);
+    const sp = Array.from(
+      new Set(
+        transcript
+          .map((s) => s.speaker_label)
+          .filter((x): x is string => !!x),
+      ),
+    );
+    return { durationMs: dur, speakers: sp };
+  }, [transcript]);
+
+  const pill = meeting ? (PILL_CONFIG[meeting.status] ?? PILL_CONFIG.draft) : null;
 
   if (!meetingId) {
     return (
@@ -362,335 +272,583 @@ function MeetingDetailPage(): JSX.Element {
     );
   }
 
-  return (
-    <AppLayout>
-      <div className="flex flex-1 flex-col overflow-hidden">
-        {/* Header */}
-        <header
-          className="flex flex-shrink-0 items-center gap-3 px-6 py-4"
-          style={{ borderBottom: '1px solid var(--main-border)' }}
-        >
-          {meetingQuery.isLoading ? (
-            <div className="h-5 w-48 animate-pulse rounded" style={{ background: 'var(--main-surface-2)' }} />
-          ) : meeting ? (
+  // ── render helpers ────────────────────────────────────────────────────────
+  const renderRecordingCard = (): JSX.Element => (
+    <section className={`card-proto${recording ? ' recording' : ''}`}>
+      <div className="card-body">
+        <p className="card-label">오디오 입력</p>
+        <p className="text-[13px] leading-relaxed" style={{ color: 'var(--text-mid)' }}>
+          말하는 즉시 실시간으로 전사됩니다. 배경 소음은 자동으로 무시됩니다.
+        </p>
+
+        {/* Waveform while recording */}
+        {recording && (
+          <div className="mt-4 flex items-end justify-center gap-[3px]" style={{ height: 48 }}>
+            {Array.from({ length: 32 }, (_, i) => {
+              const mult = 0.3 + ((i * 7 + 3) % 10) / 14;
+              const h = Math.max(0.06, volume * mult);
+              return (
+                <div
+                  key={i}
+                  style={{
+                    width: 3,
+                    borderRadius: 99,
+                    background: sessionReady ? 'var(--accent)' : 'var(--text-mid)',
+                    opacity: 0.8,
+                    height: `${Math.round(h * 100)}%`,
+                    transition: 'height 80ms ease-out',
+                  }}
+                />
+              );
+            })}
+          </div>
+        )}
+
+        {/* Controls */}
+        <div className="mt-5 flex items-center gap-3.5">
+          {!recording && !connecting && (
+            <button
+              type="button"
+              onClick={() => { void startRecording(); }}
+              className="inline-flex items-center gap-[7px] rounded-[10px] px-[18px] text-[13px] font-medium"
+              style={{
+                height: 38,
+                background: 'var(--accent)',
+                color: '#fff',
+                boxShadow: '0 2px 12px var(--accent-glow)',
+                border: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              <MicIcon size={14} />
+              녹음 시작
+            </button>
+          )}
+
+          {connecting && (
+            <button
+              type="button"
+              disabled
+              className="inline-flex items-center gap-[7px] rounded-[10px] px-[18px] text-[13px] font-medium"
+              style={{
+                height: 38,
+                background: 'var(--accent)',
+                color: '#fff',
+                opacity: 0.6,
+                border: 'none',
+              }}
+            >
+              <svg style={{ animation: 'spin-proto 1s linear infinite' }} width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
+                <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              연결 중...
+            </button>
+          )}
+
+          {recording && (
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="inline-flex items-center gap-[7px] rounded-[10px] px-[18px] text-[13px] font-medium"
+              style={{
+                height: 38,
+                background: 'var(--e3)',
+                color: 'var(--red)',
+                border: 'none',
+                cursor: 'pointer',
+              }}
+            >
+              <StopIcon />
+              녹음 중지
+            </button>
+          )}
+
+          {(recording || connecting) && (
             <>
-              <h1 className="flex-1 truncate text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-                {meeting.title}
-              </h1>
-              <div className="flex items-center gap-2">
-                {statusCfg && (
-                  <span
-                    className="flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    style={{ background: 'var(--main-surface)', color: statusCfg.color }}
-                  >
-                    <span className="inline-block h-1.5 w-1.5 rounded-full" style={{ background: statusCfg.color }} />
-                    {statusCfg.label}
-                  </span>
-                )}
+              {recording && (
+                <span className="text-[15px] font-semibold tabular-nums" style={{ color: 'var(--text-hi)' }}>
+                  {formatDuration(recordingMs)}
+                </span>
+              )}
+              <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: sessionReady ? 'var(--green)' : 'var(--amber)' }}>
+                <span
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: sessionReady ? 'var(--green)' : 'var(--amber)',
+                    animation: sessionReady ? 'pulse-live 1.4s ease-in-out infinite' : undefined,
+                  }}
+                />
+                {sessionReady ? '전사 활성' : '세션 준비 중'}
               </div>
             </>
-          ) : meetingQuery.isError ? (
-            <span className="text-sm" style={{ color: 'var(--status-failed)' }}>미팅을 불러오지 못했습니다</span>
-          ) : null}
-        </header>
+          )}
+        </div>
+      </div>
+    </section>
+  );
 
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
-          <div className="mx-auto max-w-2xl space-y-5">
+  const renderUploadCard = (): JSX.Element | null => {
+    if (recording || connecting) return null;
+    return (
+      <InlineUpload
+        meetingId={meetingId}
+        onFileFinished={() => {
+          void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+        }}
+      />
+    );
+  };
 
-            {/* Language + tab selector */}
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
-                오디오 입력
-              </h2>
-              <LangToggle value={language} onChange={handleLangChange} />
-            </div>
+  const renderError = (msg: string): JSX.Element => (
+    <div
+      className="flex items-start gap-2.5 rounded-xl p-4"
+      style={{ background: 'var(--red-subtle)', color: 'var(--red)', fontSize: 13 }}
+    >
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
+        <circle cx="8" cy="8" r="7" stroke="currentColor" strokeWidth="1.25" />
+        <path d="M8 5v3.5M8 11h.01" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+      </svg>
+      <p>{msg}</p>
+    </div>
+  );
 
-            {/* Record button */}
-            <section
-              className="rounded-xl p-5"
-              style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-            >
-              <p className="mb-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-                말하는 즉시 실시간으로 전사됩니다. 배경 소음은 자동으로 무시됩니다.
-              </p>
-
-              {/* Waveform bars — visible while recording */}
-              {recording && (
-                <div className="mb-4 flex items-end justify-center gap-0.5 h-10">
-                  {Array.from({ length: 32 }, (_, i) => {
-                    // Pseudo-random static multiplier per bar (0.3–1.0) for natural look
-                    const mult = 0.3 + ((i * 7 + 3) % 10) / 14;
-                    const h = Math.max(0.06, volume * mult);
-                    return (
-                      <div
-                        key={i}
-                        className="w-1 rounded-full"
-                        style={{
-                          height: `${Math.round(h * 100)}%`,
-                          background: sessionReady ? 'var(--accent)' : 'var(--text-muted)',
-                          transition: 'height 80ms ease-out',
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex items-center gap-4">
-                {/* Start button */}
-                {!recording && !connecting && (
-                  <button
-                    type="button"
-                    onClick={() => { void startRecording(); }}
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all disabled:opacity-40"
-                    style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
-                    onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent-hover)'; }}
-                    onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.background = 'var(--accent)'; }}
-                  >
-                    <MicIcon size={16} />
-                    녹음 시작
-                  </button>
-                )}
-
-                {/* Connecting spinner */}
-                {connecting && (
-                  <button
-                    type="button"
-                    disabled
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium opacity-70"
-                    style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
-                  >
-                    <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
-                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    연결 중...
-                  </button>
-                )}
-
-                {/* Stop button */}
-                {recording && (
-                  <button
-                    type="button"
-                    onClick={stopRecording}
-                    className="flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-medium transition-all"
-                    style={{ background: 'var(--status-failed)', color: 'var(--on-accent)' }}
-                  >
-                    <StopIcon />
-                    녹음 중지
-                  </button>
-                )}
-
-                {/* Timer + session status */}
-                {(recording || connecting) && (
-                  <div className="flex items-center gap-3">
-                    {recording && (
-                      <span className="tabular-nums text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                        {formatDuration(recordingMs)}
-                      </span>
-                    )}
-                    <span
-                      className="rounded-full px-2.5 py-0.5 text-xs font-medium"
-                      style={{
-                        background: sessionReady ? 'var(--green-subtle)' : 'var(--amber-subtle)',
-                        color: sessionReady ? 'var(--green)' : 'var(--amber)',
-                      }}
-                    >
-                      {sessionReady ? '● 전사 활성' : '○ 세션 준비 중'}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Secondary input: file upload to the same Meeting.
-                Recording (above) is the primary action; uploads here attach
-                additional AudioAssets to this meetingId — never create a new
-                Meeting. Disabled while a live recording is in progress to
-                avoid concurrent transcribe pipelines on the same meeting. */}
-            {!recording && !connecting && (
-              <InlineUpload
-                meetingId={meetingId}
-                onFileFinished={() => {
-                  void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+  const renderRealtimeCard = (): JSX.Element | null => {
+    if (!(recording || connecting || rt.sentences.length > 0 || rt.partial)) return null;
+    return (
+      <section className="card-proto">
+        <div className="card-body">
+          <div className="mb-3 flex items-center gap-2">
+            {(recording || connecting) && (
+              <span
+                style={{
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: sessionReady ? 'var(--green)' : 'var(--amber)',
+                  animation: 'pulse-live 1.4s ease-in-out infinite',
                 }}
               />
             )}
-
-            {/* Error */}
-            {error && (
-              <div
-                className="flex items-start gap-3 rounded-xl p-4"
-                style={{ background: 'var(--red-subtle)', border: '1px solid color-mix(in srgb, var(--red) 22%, transparent)' }}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
-                  <circle cx="8" cy="8" r="7" stroke="var(--red)" strokeWidth="1.25" />
-                  <path d="M8 5v3.5M8 11h.01" stroke="var(--red)" strokeWidth="1.25" strokeLinecap="round" />
-                </svg>
-                <p className="text-sm" style={{ color: 'var(--red)' }}>{error}</p>
-              </div>
+            <span className="text-sm font-medium" style={{ color: 'var(--text-hi)' }}>
+              {connecting && !recording
+                ? '서버 연결 중...'
+                : recording && !sessionReady
+                  ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...'
+                  : recording && sessionReady
+                    ? '실시간 전사 중 — 말씀해 보세요'
+                    : '전사 완료 ✓'}
+            </span>
+          </div>
+          <div className="space-y-1 overflow-y-auto pr-1" style={{ maxHeight: 320 }}>
+            {rt.sentences.map((sentence, idx) => (
+              <p key={idx} className="text-sm leading-relaxed" style={{ color: 'var(--text-hi)' }}>
+                {sentence}
+              </p>
+            ))}
+            {rt.partial && (
+              <p className="text-sm italic leading-relaxed" style={{ color: 'var(--text-lo)' }}>
+                {rt.partial}
+              </p>
             )}
+          </div>
+        </div>
+      </section>
+    );
+  };
 
-            {/* Realtime transcript (live during recording) */}
-            {(recording || connecting || rt.sentences.length > 0 || rt.partial) && (
-              <section
-                className="rounded-xl p-5"
-                style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  {(recording || connecting) && (
-                    <span
-                      className="h-2 w-2 rounded-full animate-pulse"
-                      style={{ background: sessionReady ? 'var(--green)' : 'var(--amber)' }}
-                    />
-                  )}
-                  <span className="text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                    {connecting && !recording ? '서버 연결 중...' :
-                      recording && !sessionReady ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...' :
-                      recording && sessionReady ? '실시간 전사 중 — 말씀해 보세요' :
-                      '전사 완료 ✓'}
-                  </span>
-                </div>
-                <div className="space-y-1 max-h-96 overflow-y-auto pr-1">
-                  {rt.sentences.map((sentence, idx) => (
-                    <p key={idx} className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                      {sentence}
-                    </p>
-                  ))}
-                  {rt.partial && (
-                    <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                      {rt.partial}
-                    </p>
-                  )}
-                </div>
-              </section>
-            )}
-
-            {/* Realtime error */}
-            {rt.error && (
-              <div
-                className="flex items-start gap-3 rounded-xl p-4"
-                style={{ background: 'var(--red-subtle)', border: '1px solid color-mix(in srgb, var(--red) 22%, transparent)' }}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" className="mt-0.5 flex-shrink-0" aria-hidden="true">
-                  <circle cx="8" cy="8" r="7" stroke="var(--red)" strokeWidth="1.25" />
-                  <path d="M8 5v3.5M8 11h.01" stroke="var(--red)" strokeWidth="1.25" strokeLinecap="round" />
-                </svg>
-                <p className="text-sm" style={{ color: 'var(--red)' }}>{rt.error}</p>
-              </div>
-            )}
-
-            {/* Persisted transcript (from completed transcribe job) */}
-            {transcript.length > 0 && (
-              <section
-                className="rounded-xl p-5"
-                style={{ background: 'var(--e1)', boxShadow: 'var(--shadow-card)' }}
-              >
-                <div className="mb-3 flex items-center gap-2">
-                  <span className="text-sm font-medium" style={{ color: 'var(--green)' }}>
-                    전사 완료
-                  </span>
-                  <span className="text-xs" style={{ color: 'var(--text-lo)' }}>
-                    {`${transcript.length}개 세그먼트`}
-                  </span>
-                </div>
-                <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                  {transcript.map((seg, idx) => {
-                    const prevSeg = idx > 0 ? transcript[idx - 1] : null;
-                    const showBadge =
-                      !!seg.speaker_label &&
-                      seg.speaker_label !== prevSeg?.speaker_label;
-                    return (
-                      <div key={idx} className="flex gap-3">
-                        <span
-                          className="flex-shrink-0 text-[10px] tabular-nums pt-0.5"
-                          style={{ color: 'var(--text-muted)', minWidth: '44px' }}
-                        >
-                          {formatMs(seg.start_ms)}
-                        </span>
-                        <div className="flex flex-1 flex-col gap-1">
-                          {showBadge && <SpeakerBadge label={seg.speaker_label!} />}
-                          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-primary)' }}>
-                            {seg.text}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-
-            {/* Meeting summary section — summary is now MANUALLY triggered
-                via the button below (POST /meetings/:id/summarize). Auto
-                generation after transcribe was removed so the user can
-                review the transcript(s) first, especially in multi-file
-                meetings where each audio file produces its own transcript
-                but a single shared summary is generated on demand. */}
-            {(meeting?.status === 'ready' || transcript.length > 0) && (() => {
-              const summaryData = summaryQuery.data?.data;
-              const isGenerating = summaryRequested && summaryData == null;
-
-              if (summaryData) {
-                return <SummarySection summary={summaryData} />;
-              }
-
-              if (isGenerating || summarizeMutation.isPending) {
-                return (
-                  <section
-                    className="flex items-center gap-3 rounded-xl p-5"
-                    style={{ background: 'var(--e1)', boxShadow: 'var(--shadow-card)' }}
-                  >
-                    <svg className="animate-spin flex-shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                      <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
-                      <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                    </svg>
-                    <span className="text-sm" style={{ color: 'var(--text-mid)' }}>
-                      회의록 생성 중...
-                    </span>
-                  </section>
-                );
-              }
-
-              // No summary yet — show manual trigger button. Disabled
-              // until at least one transcript segment exists.
-              const canRequest = transcript.length > 0;
+  const renderPersistedTranscript = (): JSX.Element | null => {
+    if (transcript.length === 0) return null;
+    return (
+      <section className="card-proto">
+        <div className="card-body">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="card-label" style={{ marginBottom: 0 }}>전사 완료</span>
+            <span className="text-[11px]" style={{ color: 'var(--text-lo)' }}>
+              {`${transcript.length}개 세그먼트`}
+            </span>
+          </div>
+          <div className="overflow-y-auto pr-1" style={{ maxHeight: 480 }}>
+            {transcript.map((seg, idx) => {
+              const prevSeg = idx > 0 ? transcript[idx - 1] : null;
+              const showSpeaker =
+                !!seg.speaker_label && seg.speaker_label !== prevSeg?.speaker_label;
+              const color = speakerColor(seg.speaker_label ?? null);
               return (
-                <section
-                  className="rounded-xl p-5"
-                  style={{ background: 'var(--e1)', boxShadow: 'var(--shadow-card)' }}
+                <div
+                  key={idx}
+                  className="flex gap-4 py-3"
+                  style={{ borderBottom: '1px solid var(--border-subtle)' }}
                 >
-                  <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-lo)' }}>
-                    회의록
-                  </p>
-                  <p className="mt-2 text-sm" style={{ color: 'var(--text-mid)' }}>
-                    전사가 완료되었습니다. 버튼을 누르면 회의록(요약 · 결정사항 · 액션아이템)이 작성됩니다.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => summarizeMutation.mutate()}
-                    disabled={!canRequest || summarizeMutation.isPending}
-                    className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                  <span
+                    className="tabular-nums"
                     style={{
-                      background: 'var(--accent)',
-                      color: 'var(--on-accent)',
-                      boxShadow: '0 2px 12px var(--accent-glow)',
+                      fontSize: 10,
+                      color: 'var(--text-lo)',
+                      minWidth: 32,
+                      paddingTop: 3,
+                      flexShrink: 0,
+                      lineHeight: 1.75,
                     }}
                   >
-                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                      <path d="M3 4h10M3 8h10M3 12h6" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-                    </svg>
-                    회의록 작성
-                  </button>
-                  {!canRequest && (
-                    <p className="mt-2 text-xs" style={{ color: 'var(--text-lo)' }}>
-                      전사된 내용이 아직 없습니다.
+                    {formatMs(seg.start_ms)}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    {showSpeaker && (
+                      <div
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color,
+                          marginBottom: 3,
+                          letterSpacing: '0.01em',
+                        }}
+                      >
+                        {seg.speaker_label}
+                      </div>
+                    )}
+                    <p
+                      style={{
+                        fontSize: 14.5,
+                        lineHeight: 1.75,
+                        color: 'var(--text-hi)',
+                        wordBreak: 'keep-all',
+                      }}
+                    >
+                      {seg.text}
                     </p>
-                  )}
-                </section>
+                  </div>
+                </div>
               );
-            })()}
+            })}
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderSummaryCard = (): JSX.Element | null => {
+    if (!(meeting?.status === 'ready' || transcript.length > 0)) return null;
+
+    const isGenerating = summaryRequested && summaryData == null;
+
+    if (summaryData) {
+      return (
+        <section className="card-proto">
+          <div className="card-body">
+            <p className="card-label">회의록</p>
+            {summaryData.is_outdated && (
+              <div
+                className="mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
+                style={{ background: 'var(--amber-subtle)', color: 'var(--amber)' }}
+              >
+                전사가 수정되어 회의록이 최신이 아닐 수 있습니다
+              </div>
+            )}
+            <p className="summary-body">{summaryData.summary}</p>
+
+            {summaryData.decisions.length > 0 && (
+              <div className="mt-5">
+                <p className="card-label" style={{ marginBottom: 10 }}>결정사항</p>
+                <ul className="space-y-1.5">
+                  {summaryData.decisions.map((d, i) => (
+                    <li key={i} className="flex items-start gap-2 text-[13px] leading-relaxed" style={{ color: 'var(--text-mid)' }}>
+                      <span style={{ color: 'var(--text-lo)' }}>•</span>
+                      <span>{d}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+      );
+    }
+
+    if (isGenerating || summarizeMutation.isPending) {
+      return (
+        <section className="card-proto">
+          <div className="card-body flex items-center gap-3">
+            <svg style={{ animation: 'spin-proto 1s linear infinite' }} width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
+              <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <span className="text-sm" style={{ color: 'var(--text-mid)' }}>
+              회의록 생성 중...
+            </span>
+          </div>
+        </section>
+      );
+    }
+
+    const canRequest = transcript.length > 0;
+    return (
+      <section className="card-proto">
+        <div className="card-body">
+          <p className="card-label">회의록</p>
+          <p className="text-sm" style={{ color: 'var(--text-mid)' }}>
+            전사가 완료되었습니다. 버튼을 누르면 회의록(요약 · 결정사항 · 액션아이템)이 작성됩니다.
+          </p>
+          <button
+            type="button"
+            onClick={() => summarizeMutation.mutate()}
+            disabled={!canRequest || summarizeMutation.isPending}
+            className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
+            style={{
+              background: 'var(--accent)',
+              color: 'var(--on-accent)',
+              boxShadow: '0 2px 12px var(--accent-glow)',
+              border: 'none',
+              cursor: 'pointer',
+            }}
+          >
+            회의록 작성
+          </button>
+          {!canRequest && (
+            <p className="mt-2 text-xs" style={{ color: 'var(--text-lo)' }}>
+              전사된 내용이 아직 없습니다.
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  };
+
+  const renderActionsTab = (): JSX.Element => {
+    if (!summaryData || summaryData.action_items.length === 0) {
+      return (
+        <section className="card-proto">
+          <div className="card-body">
+            <p className="card-label">액션 아이템</p>
+            <p className="text-sm" style={{ color: 'var(--text-mid)' }}>
+              아직 액션 아이템이 없습니다. 회의록을 먼저 생성해 주세요.
+            </p>
+          </div>
+        </section>
+      );
+    }
+    return (
+      <section className="card-proto">
+        <div className="card-body">
+          <p className="card-label">액션 아이템</p>
+          <div className="action-list">
+            {summaryData.action_items.map((item, i) => (
+              <div key={i} className="action-item">
+                <span className="check-box" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderChatTab = (): JSX.Element => (
+    <section className="card-proto">
+      <div className="card-body flex flex-col items-center gap-2 py-16 text-center">
+        <p className="card-label">채팅</p>
+        <p className="text-sm" style={{ color: 'var(--text-mid)' }}>
+          회의 기반 채팅은 준비 중입니다.
+        </p>
+      </div>
+    </section>
+  );
+
+  // ── Export buttons ────────────────────────────────────────────────────────
+  const handleCopy = async (): Promise<void> => {
+    if (!summaryData && transcript.length === 0) return;
+    const parts: string[] = [];
+    if (meeting?.title) parts.push(`# ${meeting.title}`);
+    if (summaryData?.summary) {
+      parts.push('\n## 요약\n' + summaryData.summary);
+    }
+    if (summaryData && summaryData.decisions.length > 0) {
+      parts.push('\n## 결정사항\n' + summaryData.decisions.map((d) => `- ${d}`).join('\n'));
+    }
+    if (summaryData && summaryData.action_items.length > 0) {
+      parts.push('\n## 액션아이템\n' + summaryData.action_items.map((d) => `- [ ] ${d}`).join('\n'));
+    }
+    if (transcript.length > 0) {
+      parts.push(
+        '\n## 전사\n' +
+          transcript
+            .map((s) => `[${formatMs(s.start_ms)}] ${s.speaker_label ? `${s.speaker_label}: ` : ''}${s.text}`)
+            .join('\n'),
+      );
+    }
+    try {
+      await navigator.clipboard.writeText(parts.join('\n'));
+    } catch {
+      setError('클립보드 복사에 실패했습니다');
+    }
+  };
+
+  return (
+    <AppLayout>
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {/* Page head */}
+        <div className="page-head">
+          <div className="breadcrumb">
+            <span>미팅</span>
+            <svg width="10" height="10" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+              <path d="M4 2l4 4-4 4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>{formatDateKR(meeting?.created_at)}</span>
+            {pill && (
+              <span className={`state-pill ${pill.klass}`} style={{ marginLeft: 8 }}>
+                <span className="state-pill-dot" style={{ background: pill.dot }} />
+                {pill.label}
+              </span>
+            )}
+            <div style={{ marginLeft: 'auto' }}>
+              <LangToggle value={language} onChange={handleLangChange} />
+            </div>
+          </div>
+          <div className="page-title-wrap">
+            <input
+              className="page-title"
+              type="text"
+              value={titleDraft}
+              placeholder="제목 없음"
+              onChange={(e) => {
+                setTitleDraft(e.target.value);
+                setTitleDirty(true);
+              }}
+              onBlur={() => {
+                if (titleDirty) commitTitle();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  (e.target as HTMLInputElement).blur();
+                } else if (e.key === 'Escape') {
+                  if (meeting) setTitleDraft(meeting.title);
+                  setTitleDirty(false);
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              aria-label="회의록 제목"
+            />
+          </div>
+        </div>
+
+        {/* Tab bar */}
+        <div className="tab-bar">
+          {TABS.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              className={`tab${activeTab === t.key ? ' active' : ''}`}
+              onClick={() => setActiveTab(t.key)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Content */}
+        <div className="content-scroll">
+          <div className="content-grid">
+            {/* Left — tab content */}
+            <div className="flex flex-col gap-4">
+              {meetingQuery.isError && renderError('미팅을 불러오지 못했습니다')}
+              {error && renderError(error)}
+              {rt.error && renderError(rt.error)}
+
+              {activeTab === 'transcript' && (
+                <>
+                  {renderRecordingCard()}
+                  {renderUploadCard()}
+                  {renderRealtimeCard()}
+                  {renderPersistedTranscript()}
+                </>
+              )}
+
+              {activeTab === 'summary' && renderSummaryCard()}
+              {activeTab === 'actions' && renderActionsTab()}
+              {activeTab === 'chat' && renderChatTab()}
+            </div>
+
+            {/* Right — side panel (always visible) */}
+            <aside className="side-stack">
+              {/* Info card */}
+              <div className="side-card">
+                <p className="side-title">정보</p>
+                <div className="info-row">
+                  <span className="info-key">날짜</span>
+                  <span className="info-val">{formatDateKR(meeting?.created_at)}</span>
+                </div>
+                <div className="info-row">
+                  <span className="info-key">시간</span>
+                  <span className="info-val">
+                    {formatTimeKR(meeting?.created_at)}
+                    {durationMs > 0 && (
+                      <>
+                        {' · '}
+                        {Math.max(1, Math.round(durationMs / 60000))}분
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="info-row">
+                  <span className="info-key">참석자</span>
+                  <span className="info-val">
+                    {speakers.length > 0 ? speakers.join(', ') : '—'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Summary side card */}
+              {summaryData?.summary && (
+                <div className="side-card">
+                  <p className="side-title">요약</p>
+                  <p className="summary-body" style={{ whiteSpace: 'pre-wrap' }}>
+                    {summaryData.summary.length > 240
+                      ? `${summaryData.summary.slice(0, 240)}…`
+                      : summaryData.summary}
+                  </p>
+                </div>
+              )}
+
+              {/* Action items side card */}
+              {summaryData && summaryData.action_items.length > 0 && (
+                <div className="side-card">
+                  <p className="side-title">액션 아이템</p>
+                  <div className="action-list">
+                    {summaryData.action_items.slice(0, 5).map((item, i) => (
+                      <div key={i} className="action-item">
+                        <span className="check-box" />
+                        <span>{item}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Export card */}
+              <div className="side-card">
+                <p className="side-title">내보내기</p>
+                <div className="export-row">
+                  <button
+                    type="button"
+                    className="btn-export"
+                    onClick={() => { void handleCopy(); }}
+                    disabled={!summaryData && transcript.length === 0}
+                    title="클립보드로 복사"
+                  >
+                    복사
+                  </button>
+                  <button type="button" className="btn-export" disabled title="준비 중">
+                    Notion
+                  </button>
+                  <button type="button" className="btn-export" disabled title="준비 중">
+                    PDF
+                  </button>
+                </div>
+              </div>
+            </aside>
           </div>
         </div>
       </div>
