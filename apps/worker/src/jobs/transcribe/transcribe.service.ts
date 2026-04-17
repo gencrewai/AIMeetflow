@@ -52,6 +52,11 @@ export class TranscribeService {
       meetingId: data.meetingId,
       audioAssetId: data.audioAssetId,
       transcriptVersionId: version.id,
+    }, {
+      removeOnComplete: { age: 3600, count: 100 },
+      removeOnFail: { age: 24 * 3600 },
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
     });
     this.logger.log(
       `diarize job enqueued meeting=${data.meetingId} transcriptVersion=${version.id}`,
