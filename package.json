@@ -15,7 +15,17 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "smoke": "node ./scripts/smoke-api.mjs",
-    "ai:logs": "powershell -ExecutionPolicy Bypass -File ./scripts/export_ai_logs.ps1"
+    "ai:logs": "powershell -ExecutionPolicy Bypass -File ./scripts/export_ai_logs.ps1",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{ts,tsx}": [
+      "eslint --max-warnings 0 --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --write"
+    ]
   },
   "devDependencies": {
     "@commitlint/cli": "^19.5.0",
