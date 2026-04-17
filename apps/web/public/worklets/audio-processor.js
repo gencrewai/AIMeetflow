@@ -11,9 +11,9 @@
 class AudioCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
-    // Accumulate samples until we have 4 800 samples (200 ms at 24 kHz)
-    // before posting — reduces IPC overhead vs posting every 128-sample block.
-    this._buffer = new Float32Array(4800)
+    // Keep chunks short (100 ms @ 24 kHz) so transcript deltas appear
+    // closer to "chat-like" streaming while still avoiding per-frame IPC cost.
+    this._buffer = new Float32Array(2400)
     this._offset = 0
   }
 
@@ -33,7 +33,7 @@ class AudioCaptureProcessor extends AudioWorkletProcessor {
         this.port.postMessage(pcm16.buffer, [pcm16.buffer])
         this._offset = 0
         // Allocate a fresh buffer after transferring ownership
-        this._buffer = new Float32Array(4800)
+        this._buffer = new Float32Array(2400)
       }
     }
     return true

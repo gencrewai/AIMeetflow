@@ -1,5 +1,6 @@
 import type {
   AdminUserResponse,
+  AdminRealtimeSttConfigResponse,
   AuditLogQuery,
   AuditLogResponse,
   CreateMeetingRequest,
@@ -21,6 +22,7 @@ import type {
   TokenResponse,
   UpdateMeetingRequest,
   UpdateProfileRequest,
+  UpdateRealtimeSttConfigRequest,
   UpdateUserRoleRequest,
   UploadUrlResponse,
   UserProfileResponse,
@@ -308,6 +310,10 @@ export const api = {
           to: query?.to,
         },
       }),
+    getRealtimeSttConfig: () =>
+      request<AdminRealtimeSttConfigResponse>('admin/stt/realtime'),
+    updateRealtimeSttConfig: (body: UpdateRealtimeSttConfigRequest) =>
+      request<AdminRealtimeSttConfigResponse>('admin/stt/realtime', { method: 'PATCH', body }),
   },
 };
 

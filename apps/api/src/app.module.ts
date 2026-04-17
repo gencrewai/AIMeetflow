@@ -10,6 +10,7 @@ import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler'
 import { PrismaModule } from './prisma/prisma.module'
 import { PiiSanitizerModule } from './common/pii-sanitizer/pii-sanitizer.module'
 import { AuditModule } from './common/audit/audit.module'
+import { RuntimeFlagsModule } from './common/runtime-flags/runtime-flags.module'
 import { HealthModule } from './modules/health/health.module'
 import { AuthModule } from './modules/auth/auth.module'
 import { MeetingsModule } from './modules/meetings/meetings.module'
@@ -69,6 +70,7 @@ import { AdminModule } from './modules/admin/admin.module'
     // Global LLM input barrier — must be imported before any module that calls an LLM SDK
     PiiSanitizerModule,
     AuditModule,
+    RuntimeFlagsModule,
     HealthModule,
     AuthModule,
     MeetingsModule,

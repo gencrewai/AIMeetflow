@@ -48,6 +48,10 @@ pnpm --filter @meetflow/worker start # node dist/main.js
 See `apps/worker/.env.example`. Real values are loaded from the root `.env`
 via `@nestjs/config` (`isGlobal: true`).
 
+For batch transcription model switching:
+- `OPENAI_BATCH_TRANSCRIBE_MODEL=whisper-1` (default)
+- can be changed to `gpt-4o-mini-transcribe` / `gpt-4o-transcribe` without code changes
+
 ## Graceful shutdown
 
 `main.ts` listens for `SIGTERM` and `SIGINT` and closes the Nest application
