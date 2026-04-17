@@ -45,7 +45,7 @@ export class PiiSanitizerService {
 
     return text
       .replace(PiiSanitizerService.EMAIL_REGEX, '[EMAIL]')
-      .replace(PiiSanitizerService.PHONE_REGEX, '[PHONE]')
       .replace(PiiSanitizerService.RRN_REGEX, '[RRN]');
+      .replace(PiiSanitizerService.PHONE_REGEX, '[PHONE]');
   }
 }
