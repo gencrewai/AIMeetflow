@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { AuditLogResponse, PaginationResponse } from '@meetflow/shared-types';
 import { api, type ApiError } from '../../lib/api';
+import { queryKeys } from '../../lib/queryKeys';
 import AdminLayout from './AdminLayout';
 
 function AuditLogPage(): JSX.Element {
@@ -9,7 +10,7 @@ function AuditLogPage(): JSX.Element {
   const [actionFilter, setActionFilter] = useState('');
 
   const { data, isLoading } = useQuery<PaginationResponse<AuditLogResponse>, ApiError>({
-    queryKey: ['admin', 'audit-logs', page, actionFilter],
+    queryKey: queryKeys.admin.auditLogs(page, actionFilter || undefined),
     queryFn: () =>
       api.admin.listAuditLogs({
         page,

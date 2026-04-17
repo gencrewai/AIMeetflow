@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import MeetingsPage from './pages/MeetingsPage';
@@ -30,6 +31,7 @@ function LazyFallback(): JSX.Element {
 
 function App(): JSX.Element {
   return (
+    <ErrorBoundary>
     <Suspense fallback={<LazyFallback />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
@@ -102,6 +104,7 @@ function App(): JSX.Element {
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     </Suspense>
+    </ErrorBoundary>
   );
 }
 

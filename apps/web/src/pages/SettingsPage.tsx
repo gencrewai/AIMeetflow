@@ -1,8 +1,12 @@
 import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UpdateProfileRequest, UserProfileResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { AppLayout } from '../components/AppLayout';
+import { queryKeys } from '../lib/queryKeys';
 
 function SettingsPage(): JSX.Element {
   return (
@@ -27,7 +31,7 @@ function SettingsPage(): JSX.Element {
 function ProfileSection(): JSX.Element {
   const queryClient = useQueryClient();
   const { data: profile, isLoading } = useQuery<UserProfileResponse, ApiError>({
-    queryKey: ['profile'],
+    queryKey: queryKeys.profile,
     queryFn: () => api.users.getProfile(),
   });
 
@@ -42,7 +46,7 @@ function ProfileSection(): JSX.Element {
   const mutation = useMutation({
     mutationFn: (body: UpdateProfileRequest) => api.users.updateProfile(body),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profile });
     },
   });
 
@@ -160,32 +164,43 @@ function ProfileSection(): JSX.Element {
   );
 }
 
+const PasswordChangeSchema = z
+  .object({
+    current_password: z.string().min(1, '현재 비밀번호를 입력하세요'),
+    new_password: z.string().min(8, '새 비밀번호는 8자 이상이어야 합니다'),
+    confirm_password: z.string().min(1, '비밀번호 확인을 입력하세요'),
+  })
+  .refine((data) => data.new_password === data.confirm_password, {
+    message: '비밀번호가 일치하지 않습니다',
+    path: ['confirm_password'],
+  });
+
+type PasswordChangeValues = z.infer<typeof PasswordChangeSchema>;
+
 function PasswordSection(): JSX.Element {
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
+  const {
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<PasswordChangeValues>({
+    resolver: zodResolver(PasswordChangeSchema),
+    defaultValues: { current_password: '', new_password: '', confirm_password: '' },
+  });
 
   const mutation = useMutation({
     mutationFn: (body: UpdateProfileRequest) => api.users.updateProfile(body),
     onSuccess: () => {
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+      reset();
     },
   });
 
-  const handleSubmit = (e: React.FormEvent): void => {
-    e.preventDefault();
-    if (newPassword !== confirmPassword) return;
-    if (!currentPassword || !newPassword) return;
-
+  const onSubmit = (values: PasswordChangeValues): void => {
     mutation.mutate({
-      current_password: currentPassword,
-      new_password: newPassword,
+      current_password: values.current_password,
+      new_password: values.new_password,
     });
   };
-
-  const mismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
 
   return (
     <section
@@ -196,7 +211,7 @@ function PasswordSection(): JSX.Element {
         비밀번호 변경
       </h2>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
           <label htmlFor="current-pw" className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
             현재 비밀번호
@@ -204,18 +219,21 @@ function PasswordSection(): JSX.Element {
           <input
             id="current-pw"
             type="password"
-            value={currentPassword}
-            onChange={e => setCurrentPassword(e.target.value)}
             className="w-full rounded-lg px-3 py-2 text-sm outline-none transition-colors"
             style={{
               background: 'var(--input-bg)',
               color: 'var(--text-primary)',
-              border: '1px solid var(--input-border)',
+              border: `1px solid ${errors.current_password ? 'var(--status-failed)' : 'var(--input-border)'}`,
             }}
             onFocus={e => { (e.target as HTMLElement).style.borderColor = 'var(--input-border-focus)'; }}
-            onBlur={e => { (e.target as HTMLElement).style.borderColor = 'var(--input-border)'; }}
             autoComplete="current-password"
+            {...register('current_password')}
           />
+          {errors.current_password && (
+            <p className="mt-1 text-xs" style={{ color: 'var(--status-failed)' }}>
+              {errors.current_password.message}
+            </p>
+          )}
         </div>
 
         <div>
@@ -225,19 +243,21 @@ function PasswordSection(): JSX.Element {
           <input
             id="new-pw"
             type="password"
-            value={newPassword}
-            onChange={e => setNewPassword(e.target.value)}
             className="w-full rounded-lg px-3 py-2 text-sm outline-none transition-colors"
             style={{
               background: 'var(--input-bg)',
               color: 'var(--text-primary)',
-              border: '1px solid var(--input-border)',
+              border: `1px solid ${errors.new_password ? 'var(--status-failed)' : 'var(--input-border)'}`,
             }}
             onFocus={e => { (e.target as HTMLElement).style.borderColor = 'var(--input-border-focus)'; }}
-            onBlur={e => { (e.target as HTMLElement).style.borderColor = 'var(--input-border)'; }}
             autoComplete="new-password"
-            minLength={8}
+            {...register('new_password')}
           />
+          {errors.new_password && (
+            <p className="mt-1 text-xs" style={{ color: 'var(--status-failed)' }}>
+              {errors.new_password.message}
+            </p>
+          )}
         </div>
 
         <div>
@@ -247,21 +267,19 @@ function PasswordSection(): JSX.Element {
           <input
             id="confirm-pw"
             type="password"
-            value={confirmPassword}
-            onChange={e => setConfirmPassword(e.target.value)}
             className="w-full rounded-lg px-3 py-2 text-sm outline-none transition-colors"
             style={{
               background: 'var(--input-bg)',
               color: 'var(--text-primary)',
-              border: mismatch ? '1px solid var(--status-failed)' : '1px solid var(--input-border)',
+              border: `1px solid ${errors.confirm_password ? 'var(--status-failed)' : 'var(--input-border)'}`,
             }}
-            onFocus={e => { (e.target as HTMLElement).style.borderColor = mismatch ? 'var(--status-failed)' : 'var(--input-border-focus)'; }}
-            onBlur={e => { (e.target as HTMLElement).style.borderColor = mismatch ? 'var(--status-failed)' : 'var(--input-border)'; }}
+            onFocus={e => { (e.target as HTMLElement).style.borderColor = 'var(--input-border-focus)'; }}
             autoComplete="new-password"
+            {...register('confirm_password')}
           />
-          {mismatch && (
+          {errors.confirm_password && (
             <p className="mt-1 text-xs" style={{ color: 'var(--status-failed)' }}>
-              비밀번호가 일치하지 않습니다
+              {errors.confirm_password.message}
             </p>
           )}
         </div>
@@ -280,7 +298,7 @@ function PasswordSection(): JSX.Element {
 
         <button
           type="submit"
-          disabled={mutation.isPending || !currentPassword || !newPassword || mismatch}
+          disabled={isSubmitting || mutation.isPending}
           className="rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50"
           style={{ background: 'var(--accent)', color: 'var(--on-accent)' }}
         >

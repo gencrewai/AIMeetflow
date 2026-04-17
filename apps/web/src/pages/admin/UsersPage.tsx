@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdminUserResponse, PaginationResponse, UpdateUserRoleRequest } from '@meetflow/shared-types';
 import { api, type ApiError } from '../../lib/api';
+import { queryKeys } from '../../lib/queryKeys';
 import AdminLayout from './AdminLayout';
 
 function UsersPage(): JSX.Element {
@@ -9,7 +10,7 @@ function UsersPage(): JSX.Element {
   const [page, setPage] = useState(1);
 
   const { data, isLoading } = useQuery<PaginationResponse<AdminUserResponse>, ApiError>({
-    queryKey: ['admin', 'users', page],
+    queryKey: queryKeys.admin.users(page),
     queryFn: () => api.admin.listUsers({ page, limit: 20 }),
   });
 
@@ -17,7 +18,7 @@ function UsersPage(): JSX.Element {
     mutationFn: ({ userId, body }: { userId: string; body: UpdateUserRoleRequest }) =>
       api.admin.updateUserRole(userId, body),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.users() });
     },
   });
 
