@@ -33,7 +33,7 @@ class AudioCaptureProcessor extends AudioWorkletProcessor {
         this.port.postMessage(pcm16.buffer, [pcm16.buffer])
         this._offset = 0
         // Allocate a fresh buffer after transferring ownership
-        this._buffer = new Float32Array(4800)
+        this._buffer = new Float32Array(2400)
       }
     }
     return true
