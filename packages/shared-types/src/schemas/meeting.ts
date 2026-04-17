@@ -68,3 +68,10 @@ export const ListMeetingsQuerySchema = PaginationQuerySchema.extend({
   q: z.string().optional()
 })
 export type ListMeetingsQuery = z.infer<typeof ListMeetingsQuerySchema>
+
+// ── S10: Summary editing ────────────────────────────────────────────────────
+export const EditSummaryRequestSchema = z.object({
+  summary: z.string().min(1),
+  decisions: z.array(z.string()),
+})
+export type EditSummaryRequest = z.infer<typeof EditSummaryRequestSchema>

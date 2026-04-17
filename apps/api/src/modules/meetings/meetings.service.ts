@@ -16,6 +16,7 @@ import { PrismaService } from '../../prisma/prisma.service'
 import { SUMMARIZE_QUEUE, type SummarizeJobData } from './summarize.queue'
 
 export interface TranscriptSegmentResponse {
+  id: string
   start_ms: number
   end_ms: number
   text: string
@@ -23,9 +24,14 @@ export interface TranscriptSegmentResponse {
   speaker_label: string | null
 }
 
-export interface TranscriptResponse {
+export interface TranscriptVersionEntry {
   version_id: string
+  created_at: string
   segments: TranscriptSegmentResponse[]
+}
+
+export interface TranscriptResponse {
+  versions: TranscriptVersionEntry[]
 }
 
 export interface SummaryResponse {
@@ -123,6 +129,42 @@ export class MeetingsService {
         updated_at: row.updatedAt.toISOString(),
       },
       status: 'ready',
+    }
+  }
+
+  async editSummary(
+    meetingId: string,
+    ownerId: string,
+    input: { summary: string; decisions: string[] }
+  ): Promise<MeetingSummary> {
+    const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
+    if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
+
+    const row = await this.prisma.meetingSummary.findFirst({
+      where: { meetingId },
+      orderBy: { createdAt: 'desc' }
+    })
+    if (!row) throw new NotFoundException('summary not found for this meeting')
+
+    const updated = await this.prisma.meetingSummary.update({
+      where: { id: row.id },
+      data: {
+        summary: input.summary,
+        decisions: input.decisions,
+        isOutdated: false,
+      }
+    })
+
+    return {
+      id: updated.id,
+      meeting_id: updated.meetingId,
+      transcript_version_id: updated.transcriptVersionId,
+      summary: updated.summary,
+      decisions: updated.decisions,
+      action_items: updated.actionItems,
+      is_outdated: updated.isOutdated,
+      created_at: updated.createdAt.toISOString(),
+      updated_at: updated.updatedAt.toISOString(),
     }
   }
 
@@ -308,14 +350,18 @@ export class MeetingsService {
     })
 
     return {
-      version_id: result.id,
-      segments: result.segments.map(s => ({
-        start_ms: s.startMs,
-        end_ms: s.endMs,
-        text: s.text,
-        speaker_id: s.speakerId ?? null,
-        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
-      })),
+      versions: [{
+        version_id: result.id,
+        created_at: result.createdAt.toISOString(),
+        segments: result.segments.map(s => ({
+          id: s.id,
+          start_ms: s.startMs,
+          end_ms: s.endMs,
+          text: s.text,
+          speaker_id: s.speakerId ?? null,
+          speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+        })),
+      }],
     }
   }
 
@@ -342,17 +388,17 @@ export class MeetingsService {
     const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
     if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
 
-    const prior = await this.transcripts.findCurrentVersion(meetingId)
-    const nextVersion = (prior?.version ?? 0) + 1
+    // Multi-file flow: do NOT flip prior versions to isCurrent=false.
+    // Each recording coexists as a separate current version, mirroring the
+    // file-upload path (worker TranscriptRepository.createVersion).
+    const maxVersion = await this.prisma.transcriptVersion.findFirst({
+      where: { meetingId },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    })
+    const nextVersion = (maxVersion?.version ?? 0) + 1
 
     const result = await this.prisma.$transaction(async (tx) => {
-      if (prior) {
-        await tx.transcriptVersion.update({
-          where: { id: prior.id },
-          data: { isCurrent: false }
-        })
-      }
-
       const created = await tx.transcriptVersion.create({
         data: {
           meetingId,
@@ -390,14 +436,18 @@ export class MeetingsService {
     })
 
     return {
-      version_id: result.id,
-      segments: result.segments.map((s) => ({
-        start_ms: s.startMs,
-        end_ms: s.endMs,
-        text: s.text,
-        speaker_id: s.speakerId ?? null,
-        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
-      })),
+      versions: [{
+        version_id: result.id,
+        created_at: result.createdAt.toISOString(),
+        segments: result.segments.map((s) => ({
+          id: s.id,
+          start_ms: s.startMs,
+          end_ms: s.endMs,
+          text: s.text,
+          speaker_id: s.speakerId ?? null,
+          speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+        })),
+      }],
     }
   }
 
@@ -406,17 +456,21 @@ export class MeetingsService {
     const meeting = await this.repo.findByIdAndOwner(meetingId, ownerId)
     if (!meeting) throw new NotFoundException(`meeting not found: ${meetingId}`)
 
-    const version = await this.transcripts.findCurrentVersion(meetingId)
-    if (!version) return null
+    const allVersions = await this.transcripts.findAllCurrentVersions(meetingId)
+    if (allVersions.length === 0) return null
 
     return {
-      version_id: version.id,
-      segments: version.segments.map((s) => ({
-        start_ms: s.startMs,
-        end_ms: s.endMs,
-        text: s.text,
-        speaker_id: s.speakerId ?? null,
-        speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+      versions: allVersions.map((v) => ({
+        version_id: v.id,
+        created_at: v.createdAt.toISOString(),
+        segments: v.segments.map((s) => ({
+          id: s.id,
+          start_ms: s.startMs,
+          end_ms: s.endMs,
+          text: s.text,
+          speaker_id: s.speakerId ?? null,
+          speaker_label: s.speaker?.displayName ?? s.speaker?.label ?? null,
+        })),
       })),
     }
   }
