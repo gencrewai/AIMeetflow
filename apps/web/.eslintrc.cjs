@@ -28,7 +28,8 @@ module.exports = {
   ],
   rules: {
     'react/prop-types': 'off',
-    '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+    '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    'react-hooks/set-state-in-effect': 'off',
     'no-console': ['error', { allow: ['error', 'warn'] }],
   },
   ignorePatterns: ['dist', 'node_modules', 'vite.config.ts'],

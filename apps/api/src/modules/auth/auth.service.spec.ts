@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt'
 import { ConfigService } from '@nestjs/config'
 import { AuthService } from './auth.service'
 import { AuthRepository, type AuthUserRow } from './auth.repository'
+import { RedisBlacklistService } from './redis-blacklist.service'
 
 // Mock @prisma/client so the AuthRepository import chain doesn't need the
 // generated Prisma client binary.
@@ -39,6 +40,7 @@ describe('AuthService', () => {
   let service: AuthService
   let repo: jest.Mocked<AuthRepository>
   let jwt: jest.Mocked<JwtService>
+  let blacklist: jest.Mocked<RedisBlacklistService>
 
   beforeEach(async () => {
     const mockRepo: Partial<jest.Mocked<AuthRepository>> = {
@@ -50,6 +52,10 @@ describe('AuthService', () => {
     const mockJwt: Partial<jest.Mocked<JwtService>> = {
       sign: jest.fn().mockReturnValue('mock-token'),
       verifyAsync: jest.fn(),
+    }
+    const mockBlacklist: Partial<jest.Mocked<RedisBlacklistService>> = {
+      blacklist: jest.fn().mockResolvedValue(undefined),
+      isBlacklisted: jest.fn().mockResolvedValue(false),
     }
 
     const module: TestingModule = await Test.createTestingModule({
@@ -70,15 +76,14 @@ describe('AuthService', () => {
             }),
           },
         },
-        // NOTE: When the Redis blacklist branch (Unit A / S3) merges,
-        // add a mock RedisBlacklistService provider here to match the
-        // updated AuthService constructor.
+        { provide: RedisBlacklistService, useValue: mockBlacklist },
       ],
     }).compile()
 
     service = module.get<AuthService>(AuthService)
     repo = module.get(AuthRepository) as jest.Mocked<AuthRepository>
     jwt = module.get(JwtService) as jest.Mocked<JwtService>
+    blacklist = module.get(RedisBlacklistService) as jest.Mocked<RedisBlacklistService>
   })
 
   describe('signup', () => {
@@ -185,6 +190,15 @@ describe('AuthService', () => {
 
       expect(result.tokens.access_token).toBe('mock-token')
       expect(result.refreshToken).toBe('mock-token')
+    })
+
+    it('should reject blacklisted refresh token', async () => {
+      jwt.verifyAsync.mockResolvedValue({ sub: 'user-1', type: 'refresh', jti: 'jti-1' })
+      blacklist.isBlacklisted.mockResolvedValue(true)
+
+      await expect(service.refresh('blacklisted-refresh-token')).rejects.toThrow(
+        UnauthorizedException,
+      )
     })
   })
 })
