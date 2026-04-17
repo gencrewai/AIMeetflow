@@ -18,6 +18,7 @@
     "@aws-sdk/client-s3": "^3.645.0",
     "@aws-sdk/s3-request-presigner": "^3.645.0",
     "@meetflow/shared-types": "workspace:*",
+    "@meetflow/shared-utils": "workspace:*",
     "@nestjs/bullmq": "^10.2.1",
     "@nestjs/common": "^10.4.4",
     "@nestjs/config": "^3.2.3",

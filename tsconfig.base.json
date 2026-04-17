@@ -23,7 +23,9 @@
     "baseUrl": ".",
     "paths": {
       "@meetflow/shared-types": ["packages/shared-types/src"],
-      "@meetflow/shared-types/*": ["packages/shared-types/src/*"]
+      "@meetflow/shared-types/*": ["packages/shared-types/src/*"],
+      "@meetflow/shared-utils": ["packages/shared-utils/src"],
+      "@meetflow/shared-utils/*": ["packages/shared-utils/src/*"]
     }
   },
   "exclude": ["node_modules", "dist", "build", ".turbo"]

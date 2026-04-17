@@ -8,7 +8,9 @@ module.exports = {
   },
   testEnvironment: 'node',
   moduleNameMapper: {
-    '^@meetflow/shared-types$': '<rootDir>/../../packages/shared-types/src/index.ts',
-    '^@meetflow/shared-types/(.*)$': '<rootDir>/../../packages/shared-types/src/$1',
+    '^@meetflow/shared-types$': '<rootDir>/../../../packages/shared-types/src/index.ts',
+    '^@meetflow/shared-types/(.*)$': '<rootDir>/../../../packages/shared-types/src/$1',
+    '^@meetflow/shared-utils$': '<rootDir>/../../../packages/shared-utils/src/index.ts',
+    '^@meetflow/shared-utils/(.*)$': '<rootDir>/../../../packages/shared-utils/src/$1',
   },
 }
