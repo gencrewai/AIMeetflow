@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MeetingLanguage, MeetingResponse, MeetingSummary } from '@meetflow/shared-types';
-import { api, ApiError, type TranscriptSegment } from '../lib/api';
+import { api, ApiError, type TranscriptSegment, type TranscriptVersionEntry } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { AppLayout } from '../components/AppLayout';
 import { InlineUpload } from '../components/InlineUpload';
@@ -22,10 +22,94 @@ const PILL_CONFIG: Record<string, { klass: string; label: string; dot: string }>
 type TabKey = 'transcript' | 'summary' | 'actions' | 'chat';
 const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
   { key: 'transcript', label: '전사' },
-  { key: 'summary', label: '요약' },
+  { key: 'summary', label: '회의록' },
   { key: 'actions', label: '액션 아이템' },
   { key: 'chat', label: '채팅' },
 ];
+
+// ─── markdown helpers ────────────────────────────────────────────────────────
+
+/** Render simple markdown (###, -, **bold**) to React elements. */
+function renderSimpleMarkdown(text: string): JSX.Element {
+  const lines = text.split('\n');
+  const elements: JSX.Element[] = [];
+  let key = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+
+    if (trimmed.startsWith('### ')) {
+      elements.push(
+        <h4
+          key={key++}
+          style={{
+            fontSize: 13,
+            fontWeight: 600,
+            color: 'var(--text-hi)',
+            margin: elements.length === 0 ? '0 0 8px' : '18px 0 8px',
+            letterSpacing: '-0.01em',
+          }}
+        >
+          {trimmed.slice(4)}
+        </h4>,
+      );
+    } else if (trimmed.startsWith('- ')) {
+      const content = trimmed.slice(2).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+      elements.push(
+        <div
+          key={key++}
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+            fontSize: 13,
+            lineHeight: 1.7,
+            color: 'var(--text-mid)',
+            marginBottom: 2,
+          }}
+        >
+          <span style={{ color: 'var(--text-lo)', flexShrink: 0 }}>•</span>
+          <span dangerouslySetInnerHTML={{ __html: content }} />
+        </div>,
+      );
+    } else {
+      elements.push(
+        <p key={key++} style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--text-mid)', margin: '0 0 4px' }}>
+          {trimmed}
+        </p>,
+      );
+    }
+  }
+
+  return <>{elements}</>;
+}
+
+/** Extract the first markdown section body as a short overview for the sidebar. */
+function extractSidebarSummary(text: string): string {
+  const lines = text.split('\n');
+  const result: string[] = [];
+  let foundFirstSection = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('### ')) {
+      if (foundFirstSection) break; // stop at second section
+      foundFirstSection = true;
+      continue;
+    }
+    if (foundFirstSection && trimmed.startsWith('- ')) {
+      result.push(trimmed.slice(2));
+    }
+  }
+
+  if (result.length === 0) {
+    // fallback: first 120 chars
+    return text.slice(0, 120) + (text.length > 120 ? '…' : '');
+  }
+  return result.join(' / ');
+}
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 function formatDuration(ms: number): string {
@@ -123,15 +207,31 @@ function MeetingDetailPage(): JSX.Element {
 
   const [error, setError] = useState<string | null>(null);
   const [language, setLanguage] = useState<MeetingLanguage>('ko');
-  const [transcript, setTranscript] = useState<TranscriptSegment[]>([]);
+  const [transcriptVersions, setTranscriptVersions] = useState<TranscriptVersionEntry[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>('transcript');
 
   // Local title editing — commits via the existing update API (title field).
   const [titleDraft, setTitleDraft] = useState<string>('');
   const [titleDirty, setTitleDirty] = useState(false);
 
+  // ── transcript editing state ───────────────────────────────────────────────
+  const [editingTranscript, setEditingTranscript] = useState(false);
+  const [editedSegments, setEditedSegments] = useState<Map<string, string>>(new Map());
+
+  // ── summary editing state ─────────────────────────────────────────────────
+  const [editingSummary, setEditingSummary] = useState(false);
+  const [editedSummaryText, setEditedSummaryText] = useState('');
+  const [editedDecisions, setEditedDecisions] = useState<string[]>([]);
+
+  // Flat segment list derived from all versions — used for existence checks
+  const allSegments = useMemo(
+    () => transcriptVersions.flatMap((v) => v.segments),
+    [transcriptVersions],
+  );
+
   // realtime transcription for in-page microphone recording.
   const rt = useRealtimeTranscription();
+  const [rtCollapsed, setRtCollapsed] = useState(false);
 
   const meetingQuery = useQuery<MeetingResponse, ApiError>({
     queryKey: queryKeys.meetings.detail(meetingId!),
@@ -144,7 +244,7 @@ function MeetingDetailPage(): JSX.Element {
   const summaryQuery = useQuery({
     queryKey: queryKeys.meetings.summary(meetingId!),
     queryFn: () => api.meetings.getSummary(meetingId!),
-    enabled: !!meetingId && (meetingQuery.data?.status === 'ready' || transcript.length > 0),
+    enabled: !!meetingId && (meetingQuery.data?.status === 'ready' || allSegments.length > 0),
     refetchInterval: (query) =>
       summaryRequested && query.state.data?.data == null ? 3000 : false,
   });
@@ -166,6 +266,54 @@ function MeetingDetailPage(): JSX.Element {
     },
   });
 
+  // ── transcript edit mutation ───────────────────────────────────────────────
+  const editTranscriptMutation = useMutation({
+    mutationFn: () => {
+      const segments = Array.from(editedSegments.entries()).map(([segment_id, text]) => ({
+        segment_id,
+        text,
+      }));
+      return api.meetings.editTranscript(meetingId!, { segments });
+    },
+    onSuccess: () => {
+      setEditingTranscript(false);
+      setEditedSegments(new Map());
+      // Re-fetch all transcript versions to reflect the edit
+      if (meetingId) {
+        void api.meetings.getTranscript(meetingId).then((res) => {
+          setTranscriptVersions(res?.versions ?? []);
+        });
+      }
+      void queryClient.invalidateQueries({ queryKey: ['meeting-summary', meetingId] });
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : '전사 저장 실패');
+    },
+  });
+
+  // ── summary edit mutation ─────────────────────────────────────────────────
+  const editSummaryMutation = useMutation({
+    mutationFn: () =>
+      api.meetings.editSummary(meetingId!, {
+        summary: editedSummaryText,
+        decisions: editedDecisions.filter((d) => d.trim() !== ''),
+      }),
+    onSuccess: () => {
+      setEditingSummary(false);
+      void queryClient.invalidateQueries({ queryKey: ['meeting-summary', meetingId] });
+    },
+    onError: (err) => {
+      setError(err instanceof Error ? err.message : '회의록 저장 실패');
+    },
+  });
+
+  const startEditingSummary = useCallback(() => {
+    if (!summaryQuery.data?.data) return;
+    setEditedSummaryText(summaryQuery.data.data.summary);
+    setEditedDecisions([...summaryQuery.data.data.decisions]);
+    setEditingSummary(true);
+  }, [summaryQuery.data]);
+
   useEffect(() => {
     if (meetingQuery.data) {
       setLanguage(meetingQuery.data.language);
@@ -174,11 +322,23 @@ function MeetingDetailPage(): JSX.Element {
   }, [meetingQuery.data, titleDirty]);
 
   useEffect(() => {
-    if (!meetingId) return;
-    if (meetingQuery.data?.status !== 'ready') return;
-    void api.meetings.getTranscript(meetingId).then((res) => {
-      if (res?.segments) setTranscript(res.segments);
-    });
+    if (!meetingId) {
+      setTranscriptVersions([]);
+      return;
+    }
+
+    // Always try to fetch transcript when meeting data is available.
+    // The API returns transcript regardless of meeting status — don't gate on 'ready'.
+    if (!meetingQuery.data) return;
+
+    void api.meetings
+      .getTranscript(meetingId)
+      .then((res) => {
+        setTranscriptVersions(res?.versions ?? []);
+      })
+      .catch(() => {
+        setTranscriptVersions([]);
+      });
   }, [meetingId, meetingQuery.data?.status]);
 
   const langMutation = useMutation({
@@ -253,17 +413,17 @@ function MeetingDetailPage(): JSX.Element {
 
   // Derived: transcript duration (max end_ms), speakers, segment count
   const { durationMs, speakers } = useMemo(() => {
-    if (transcript.length === 0) return { durationMs: 0, speakers: [] as string[] };
-    const dur = transcript.reduce((acc, s) => Math.max(acc, s.end_ms ?? 0), 0);
+    if (allSegments.length === 0) return { durationMs: 0, speakers: [] as string[] };
+    const dur = allSegments.reduce((acc, s) => Math.max(acc, s.end_ms ?? 0), 0);
     const sp = Array.from(
       new Set(
-        transcript
+        allSegments
           .map((s) => s.speaker_label)
           .filter((x): x is string => !!x),
       ),
     );
     return { durationMs: dur, speakers: sp };
-  }, [transcript]);
+  }, [allSegments]);
 
   const pill = meeting ? (PILL_CONFIG[meeting.status] ?? PILL_CONFIG.draft) : null;
 
@@ -425,125 +585,368 @@ function MeetingDetailPage(): JSX.Element {
     return (
       <section className="card-proto">
         <div className="card-body">
-          <div className="mb-3 flex items-center gap-2">
-            {(recording || connecting) && (
-              <span
+          <button
+            type="button"
+            onClick={() => { if (rt.sentences.length > 0) setRtCollapsed((p) => !p); }}
+            className="mb-3 flex w-full items-center justify-between"
+            style={{ background: 'none', border: 'none', padding: 0, cursor: rt.sentences.length > 0 ? 'pointer' : 'default' }}
+          >
+            <div className="flex items-center gap-2">
+              {(recording || connecting) && (
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: sessionReady ? 'var(--green)' : 'var(--amber)',
+                    animation: 'pulse-live 1.4s ease-in-out infinite',
+                  }}
+                />
+              )}
+              <span className="text-sm font-medium" style={{ color: 'var(--text-hi)' }}>
+                {connecting && !recording
+                  ? '서버 연결 중...'
+                  : recording && !sessionReady
+                    ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...'
+                    : recording && sessionReady
+                      ? '실시간 전사 중 — 말씀해 보세요'
+                      : '실시간 전사 완료 ✓'}
+              </span>
+              {rt.sentences.length > 0 && (
+                <span className="text-xs" style={{ color: 'var(--text-lo)' }}>
+                  ({rt.sentences.length}문장)
+                </span>
+              )}
+            </div>
+            {rt.sentences.length > 0 && (
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
                 style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: sessionReady ? 'var(--green)' : 'var(--amber)',
-                  animation: 'pulse-live 1.4s ease-in-out infinite',
+                  color: 'var(--text-lo)',
+                  transform: rtCollapsed ? 'rotate(0deg)' : 'rotate(180deg)',
+                  transition: 'transform 0.2s ease',
+                  flexShrink: 0,
                 }}
-              />
+                aria-hidden="true"
+              >
+                <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
             )}
-            <span className="text-sm font-medium" style={{ color: 'var(--text-hi)' }}>
-              {connecting && !recording
-                ? '서버 연결 중...'
-                : recording && !sessionReady
-                  ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...'
-                  : recording && sessionReady
-                    ? '실시간 전사 중 — 말씀해 보세요'
-                    : '실시간 전사 완료 ✓'}
-            </span>
+          </button>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateRows: rtCollapsed ? '0fr' : '1fr',
+              transition: 'grid-template-rows 0.25s ease',
+            }}
+          >
+            <div style={{ overflow: 'hidden' }}>
+              <div className="space-y-1">
+                {rt.sentences.map((sentence, idx) => (
+                  <p key={idx} className="text-sm leading-relaxed" style={{ color: 'var(--text-hi)' }}>
+                    {sentence}
+                  </p>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="space-y-1 overflow-y-auto pr-1" style={{ maxHeight: 320 }}>
-            {rt.sentences.map((sentence, idx) => (
-              <p key={idx} className="text-sm leading-relaxed" style={{ color: 'var(--text-hi)' }}>
-                {sentence}
-              </p>
-            ))}
-            {rt.partial && (
-              <p className="text-sm italic leading-relaxed" style={{ color: 'var(--text-lo)' }}>
-                {rt.partial}
-              </p>
-            )}
-          </div>
+          {rt.partial && (
+            <p className="mt-1 text-sm italic leading-relaxed" style={{ color: 'var(--text-lo)' }}>
+              {rt.partial}
+            </p>
+          )}
         </div>
       </section>
     );
   };
 
-  const renderPersistedTranscript = (): JSX.Element | null => {
-    if (transcript.length === 0) return null;
-    return (
-      <section className="card-proto">
-        <div className="card-body">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="card-label" style={{ marginBottom: 0 }}>회의록 전사</span>
-            <span className="text-[11px]" style={{ color: 'var(--text-lo)' }}>
-              {`${transcript.length}개 세그먼트`}
+  const renderSegmentList = (segments: TranscriptSegment[]): JSX.Element => (
+    <div className="overflow-y-auto pr-1" style={{ maxHeight: 480 }}>
+      {segments.map((seg, idx) => {
+        const prevSeg = idx > 0 ? segments[idx - 1] : null;
+        const showSpeaker =
+          !!seg.speaker_label && seg.speaker_label !== prevSeg?.speaker_label;
+        const color = speakerColor(seg.speaker_label ?? null);
+        return (
+          <div
+            key={seg.id ?? idx}
+            className="flex gap-4 py-3"
+            style={{ borderBottom: '1px solid var(--border-subtle)' }}
+          >
+            <span
+              className="tabular-nums"
+              style={{
+                fontSize: 10,
+                color: 'var(--text-lo)',
+                minWidth: 32,
+                paddingTop: 3,
+                flexShrink: 0,
+                lineHeight: 1.75,
+              }}
+            >
+              {formatMs(seg.start_ms)}
             </span>
-          </div>
-          <div className="overflow-y-auto pr-1" style={{ maxHeight: 480 }}>
-            {transcript.map((seg, idx) => {
-              const prevSeg = idx > 0 ? transcript[idx - 1] : null;
-              const showSpeaker =
-                !!seg.speaker_label && seg.speaker_label !== prevSeg?.speaker_label;
-              const color = speakerColor(seg.speaker_label ?? null);
-              return (
+            <div className="flex-1 min-w-0">
+              {showSpeaker && (
                 <div
-                  key={idx}
-                  className="flex gap-4 py-3"
-                  style={{ borderBottom: '1px solid var(--border-subtle)' }}
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 600,
+                    color,
+                    marginBottom: 3,
+                    letterSpacing: '0.01em',
+                  }}
                 >
-                  <span
-                    className="tabular-nums"
-                    style={{
-                      fontSize: 10,
-                      color: 'var(--text-lo)',
-                      minWidth: 32,
-                      paddingTop: 3,
-                      flexShrink: 0,
-                      lineHeight: 1.75,
+                  {seg.speaker_label}
+                </div>
+              )}
+              {editingTranscript ? (
+                <textarea
+                  defaultValue={seg.text}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setEditedSegments((prev) => {
+                      const next = new Map(prev);
+                      if (val === seg.text) {
+                        next.delete(seg.id);
+                      } else {
+                        next.set(seg.id, val);
+                      }
+                      return next;
+                    });
+                  }}
+                  rows={2}
+                  style={{
+                    width: '100%',
+                    fontSize: 14.5,
+                    lineHeight: 1.75,
+                    color: 'var(--text-hi)',
+                    wordBreak: 'keep-all',
+                    background: 'var(--e1)',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: 6,
+                    padding: '4px 8px',
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                  }}
+                />
+              ) : (
+                <p
+                  style={{
+                    fontSize: 14.5,
+                    lineHeight: 1.75,
+                    color: 'var(--text-hi)',
+                    wordBreak: 'keep-all',
+                  }}
+                >
+                  {seg.text}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+
+  const renderPersistedTranscript = (): JSX.Element | null => {
+    if (transcriptVersions.length === 0) return null;
+    return (
+      <div className="space-y-4">
+        {transcriptVersions.map((ver, vIdx) => (
+          <section key={ver.version_id} className="card-proto">
+            <div className="card-body">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="card-label" style={{ marginBottom: 0 }}>
+                    {transcriptVersions.length > 1 ? `전사 #${vIdx + 1}` : '전사'}
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-lo)' }}>
+                    {`${ver.segments.length}개 세그먼트`}
+                  </span>
+                  {transcriptVersions.length > 1 && (
+                    <span className="text-[10px]" style={{ color: 'var(--text-lo)' }}>
+                      {new Date(ver.created_at).toLocaleString('ko-KR', {
+                        month: 'short', day: 'numeric',
+                        hour: '2-digit', minute: '2-digit',
+                      })}
+                    </span>
+                  )}
+                </div>
+                {!editingTranscript ? (
+                  <button
+                    type="button"
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer' }}
+                    onClick={() => {
+                      setEditedSegments(new Map());
+                      setEditingTranscript(true);
                     }}
                   >
-                    {formatMs(seg.start_ms)}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    {showSpeaker && (
-                      <div
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          color,
-                          marginBottom: 3,
-                          letterSpacing: '0.01em',
-                        }}
-                      >
-                        {seg.speaker_label}
-                      </div>
-                    )}
-                    <p
-                      style={{
-                        fontSize: 14.5,
-                        lineHeight: 1.75,
-                        color: 'var(--text-hi)',
-                        wordBreak: 'keep-all',
+                    편집
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="text-xs font-medium"
+                      style={{ color: 'var(--text-lo)', background: 'none', border: 'none', cursor: 'pointer' }}
+                      onClick={() => {
+                        setEditingTranscript(false);
+                        setEditedSegments(new Map());
                       }}
                     >
-                      {seg.text}
-                    </p>
+                      취소
+                    </button>
+                    <button
+                      type="button"
+                      className="text-xs font-medium rounded-md px-3 py-1"
+                      style={{
+                        background: 'var(--accent)',
+                        color: 'var(--on-accent)',
+                        border: 'none',
+                        cursor: editedSegments.size === 0 ? 'not-allowed' : 'pointer',
+                        opacity: editedSegments.size === 0 ? 0.4 : 1,
+                      }}
+                      disabled={editedSegments.size === 0 || editTranscriptMutation.isPending}
+                      onClick={() => editTranscriptMutation.mutate()}
+                    >
+                      {editTranscriptMutation.isPending ? '저장 중...' : '저장'}
+                    </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+                )}
+              </div>
+              {renderSegmentList(ver.segments)}
+            </div>
+          </section>
+        ))}
+      </div>
     );
   };
 
   const renderSummaryCard = (): JSX.Element | null => {
-    if (!(meeting?.status === 'ready' || transcript.length > 0)) return null;
+    if (!(meeting?.status === 'ready' || allSegments.length > 0)) return null;
 
     const isGenerating = summaryRequested && summaryData == null;
 
     if (summaryData) {
+      // ── editing mode ──────────────────────────────────────────────────────
+      if (editingSummary) {
+        return (
+          <section className="card-proto">
+            <div className="card-body">
+              <div className="mb-3 flex items-center justify-between">
+                <p className="card-label" style={{ marginBottom: 0 }}>회의록 편집</p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="text-xs font-medium"
+                    style={{ color: 'var(--text-lo)', background: 'none', border: 'none', cursor: 'pointer' }}
+                    onClick={() => setEditingSummary(false)}
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="button"
+                    className="text-xs font-medium rounded-md px-3 py-1"
+                    style={{
+                      background: 'var(--accent)',
+                      color: 'var(--on-accent)',
+                      border: 'none',
+                      cursor: 'pointer',
+                    }}
+                    disabled={editSummaryMutation.isPending}
+                    onClick={() => editSummaryMutation.mutate()}
+                  >
+                    {editSummaryMutation.isPending ? '저장 중...' : '저장'}
+                  </button>
+                </div>
+              </div>
+
+              <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-mid)' }}>요약</p>
+              <textarea
+                value={editedSummaryText}
+                onChange={(e) => setEditedSummaryText(e.target.value)}
+                rows={6}
+                style={{
+                  width: '100%',
+                  fontSize: 14,
+                  lineHeight: 1.7,
+                  color: 'var(--text-hi)',
+                  background: 'var(--e1)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 6,
+                  padding: '8px 10px',
+                  resize: 'vertical',
+                  fontFamily: 'inherit',
+                }}
+              />
+
+              <div className="mt-4">
+                <p className="text-xs font-medium mb-2" style={{ color: 'var(--text-mid)' }}>결정사항</p>
+                {editedDecisions.map((d, i) => (
+                  <div key={i} className="flex items-center gap-2 mb-2">
+                    <input
+                      type="text"
+                      value={d}
+                      onChange={(e) => {
+                        const next = [...editedDecisions];
+                        next[i] = e.target.value;
+                        setEditedDecisions(next);
+                      }}
+                      style={{
+                        flex: 1,
+                        fontSize: 13,
+                        color: 'var(--text-hi)',
+                        background: 'var(--e1)',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 6,
+                        padding: '4px 8px',
+                        fontFamily: 'inherit',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="text-xs"
+                      style={{ color: 'var(--red)', background: 'none', border: 'none', cursor: 'pointer' }}
+                      onClick={() => setEditedDecisions(editedDecisions.filter((_, j) => j !== i))}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className="text-xs font-medium"
+                  style={{ color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer' }}
+                  onClick={() => setEditedDecisions([...editedDecisions, ''])}
+                >
+                  + 결정사항 추가
+                </button>
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      // ── read mode ─────────────────────────────────────────────────────────
       return (
         <section className="card-proto">
           <div className="card-body">
-            <p className="card-label">회의록</p>
+            <div className="mb-3 flex items-center justify-between">
+              <p className="card-label" style={{ marginBottom: 0 }}>회의록</p>
+              <button
+                type="button"
+                className="text-xs font-medium"
+                style={{ color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer' }}
+                onClick={startEditingSummary}
+              >
+                편집
+              </button>
+            </div>
             {summaryData.is_outdated && (
               <div
                 className="mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
@@ -552,7 +955,7 @@ function MeetingDetailPage(): JSX.Element {
                 전사가 수정되어 회의록이 최신이 아닐 수 있습니다
               </div>
             )}
-            <p className="summary-body">{summaryData.summary}</p>
+            <div className="summary-body">{renderSimpleMarkdown(summaryData.summary)}</div>
 
             {summaryData.decisions.length > 0 && (
               <div className="mt-5">
@@ -588,7 +991,7 @@ function MeetingDetailPage(): JSX.Element {
       );
     }
 
-    const canRequest = transcript.length > 0;
+    const canRequest = allSegments.length > 0;
     return (
       <section className="card-proto">
         <div className="card-body">
@@ -598,7 +1001,10 @@ function MeetingDetailPage(): JSX.Element {
           </p>
           <button
             type="button"
-            onClick={() => summarizeMutation.mutate()}
+            onClick={() => {
+              summarizeMutation.mutate();
+              setActiveTab('summary');
+            }}
             disabled={!canRequest || summarizeMutation.isPending}
             className="mt-4 inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-40"
             style={{
@@ -664,7 +1070,7 @@ function MeetingDetailPage(): JSX.Element {
 
   // ── Export buttons ────────────────────────────────────────────────────────
   const handleCopy = async (): Promise<void> => {
-    if (!summaryData && transcript.length === 0) return;
+    if (!summaryData && allSegments.length === 0) return;
     const parts: string[] = [];
     if (meeting?.title) parts.push(`# ${meeting.title}`);
     if (summaryData?.summary) {
@@ -676,10 +1082,10 @@ function MeetingDetailPage(): JSX.Element {
     if (summaryData && summaryData.action_items.length > 0) {
       parts.push('\n## 액션아이템\n' + summaryData.action_items.map((d) => `- [ ] ${d}`).join('\n'));
     }
-    if (transcript.length > 0) {
+    if (allSegments.length > 0) {
       parts.push(
         '\n## 전사\n' +
-          transcript
+          allSegments
             .map((s) => `[${formatMs(s.start_ms)}] ${s.speaker_label ? `${s.speaker_label}: ` : ''}${s.text}`)
             .join('\n'),
       );
@@ -778,6 +1184,47 @@ function MeetingDetailPage(): JSX.Element {
                   {renderUploadCard()}
                   {renderRealtimeCard()}
                   {renderPersistedTranscript()}
+                  {/* CTA: 회의록 생성/재작성 버튼 (전사가 있을 때만) */}
+                  {allSegments.length > 0 && !recording && !connecting && (
+                    <section className="card-proto">
+                      <div className="card-body flex items-center justify-between">
+                        <p className="text-sm" style={{ color: 'var(--text-mid)' }}>
+                          {summaryData
+                            ? summaryData.is_outdated
+                              ? '전사가 수정되었습니다. 회의록을 다시 생성하세요.'
+                              : '회의록이 생성되었습니다.'
+                            : '전사가 완료되었습니다. 회의록을 생성하세요.'}
+                        </p>
+                        {(summarizeMutation.isPending || (summaryRequested && !summaryData)) ? (
+                          <div className="flex items-center gap-2">
+                            <svg style={{ animation: 'spin-proto 1s linear infinite' }} width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                              <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" strokeOpacity="0.3" />
+                              <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                            </svg>
+                            <span className="text-sm" style={{ color: 'var(--text-mid)' }}>생성 중...</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
+                            style={{
+                              background: 'var(--accent)',
+                              color: 'var(--on-accent)',
+                              boxShadow: '0 2px 12px var(--accent-glow)',
+                              border: 'none',
+                              cursor: 'pointer',
+                            }}
+                            onClick={() => {
+                              summarizeMutation.mutate();
+                              setActiveTab('summary');
+                            }}
+                          >
+                            {summaryData ? '회의록 재작성' : '회의록 생성'}
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  )}
                 </>
               )}
 
@@ -815,15 +1262,25 @@ function MeetingDetailPage(): JSX.Element {
                 </div>
               </div>
 
-              {/* Summary side card */}
+              {/* Summary side card — shows meeting purpose overview, not full minutes */}
               {summaryData?.summary && (
                 <div className="side-card">
-                  <p className="side-title">요약</p>
+                  <p className="side-title">회의 개요</p>
                   <p className="summary-body" style={{ whiteSpace: 'pre-wrap' }}>
-                    {summaryData.summary.length > 240
-                      ? `${summaryData.summary.slice(0, 240)}…`
-                      : summaryData.summary}
+                    {extractSidebarSummary(summaryData.summary)}
                   </p>
+                  {summaryData.decisions.length > 0 && (
+                    <div style={{ marginTop: 10 }}>
+                      <p style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-lo)', textTransform: 'uppercase', marginBottom: 6 }}>
+                        결정사항
+                      </p>
+                      {summaryData.decisions.slice(0, 3).map((d, i) => (
+                        <p key={i} style={{ fontSize: 12, color: 'var(--text-mid)', lineHeight: 1.5, marginBottom: 2 }}>
+                          • {d}
+                        </p>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -850,7 +1307,7 @@ function MeetingDetailPage(): JSX.Element {
                     type="button"
                     className="btn-export"
                     onClick={() => { void handleCopy(); }}
-                    disabled={!summaryData && transcript.length === 0}
+                    disabled={!summaryData && allSegments.length === 0}
                     title="클립보드로 복사"
                   >
                     복사

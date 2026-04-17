@@ -74,7 +74,7 @@ function FeatureFlagsPage(): JSX.Element {
                   })
                 }}
                 disabled={updateMutation.isPending}
-                className="w-full rounded-lg px-3 py-2 text-sm outline-none"
+                className="model-select w-full rounded-lg px-3 py-2 text-sm outline-none"
                 style={{
                   background: 'var(--input-bg)',
                   border: '1px solid var(--input-border)',

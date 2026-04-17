@@ -61,50 +61,22 @@ function applyTheme(theme: Theme): void {
 
     root.style.setProperty('--scrollbar-thumb', '#d1d5db');
   } else {
-    // Prototype tokens — reset to dark defaults (matches :root in index.css)
-    root.style.setProperty('--bg', '#111113');
-    root.style.setProperty('--e1', 'rgba(255, 255, 255, 0.03)');
-    root.style.setProperty('--e2', 'rgba(255, 255, 255, 0.06)');
-    root.style.setProperty('--e3', 'rgba(255, 255, 255, 0.10)');
-    root.style.setProperty('--border', 'rgba(255, 255, 255, 0.07)');
-    root.style.setProperty('--border-subtle', 'rgba(255, 255, 255, 0.04)');
-    root.style.setProperty('--text-hi', 'rgba(255, 255, 255, 0.92)');
-    root.style.setProperty('--text-mid', 'rgba(255, 255, 255, 0.52)');
-    root.style.setProperty('--text-lo', 'rgba(255, 255, 255, 0.24)');
-    root.style.setProperty('--accent', '#7c5af5');
-    root.style.setProperty('--accent-hover', '#6b48e8');
-    root.style.setProperty('--accent-glow', 'rgba(124, 90, 245, 0.18)');
-    root.style.setProperty('--accent-subtle', 'rgba(124, 90, 245, 0.10)');
-    root.style.setProperty('--green', '#30c87c');
-    root.style.setProperty('--green-subtle', 'rgba(48, 200, 124, 0.12)');
-    root.style.setProperty('--red', '#f05858');
-    root.style.setProperty('--red-subtle', 'rgba(240, 88, 88, 0.10)');
-    root.style.setProperty('--amber', '#f0a840');
-    root.style.setProperty('--shadow-card', '0 0 0 1px rgba(255, 255, 255, 0.05), 0 1px 3px rgba(0, 0, 0, 0.20)');
-    root.style.setProperty('--shadow-float', '0 8px 28px rgba(0, 0, 0, 0.36), 0 0 0 1px rgba(255, 255, 255, 0.05)');
-
-    root.style.setProperty('--sidebar-bg', '#0f1117');
-    root.style.setProperty('--sidebar-border', '#1e2130');
-    root.style.setProperty('--sidebar-text', '#8b93a7');
-    root.style.setProperty('--sidebar-text-active', '#f0f2f5');
-    root.style.setProperty('--sidebar-item-hover', '#1a1d2e');
-    root.style.setProperty('--sidebar-item-active', '#1e2440');
-    root.style.setProperty('--sidebar-accent', '#4f6ef7');
-
-    root.style.setProperty('--main-bg', '#13151f');
-    root.style.setProperty('--main-surface', '#1a1d2e');
-    root.style.setProperty('--main-surface-2', '#212438');
-    root.style.setProperty('--main-border', '#252840');
-
-    root.style.setProperty('--text-primary', '#f0f2f5');
-    root.style.setProperty('--text-secondary', '#8b93a7');
-    root.style.setProperty('--text-muted', '#4e5568');
-
-    root.style.setProperty('--input-bg', '#0f1117');
-    root.style.setProperty('--input-border', '#252840');
-    root.style.setProperty('--input-border-focus', '#4f6ef7');
-
-    root.style.setProperty('--scrollbar-thumb', '#252840');
+    // Dark theme = source of truth defined in index.css :root
+    // Remove any inline overrides set during a previous light-theme switch.
+    const keys = [
+      '--bg', '--e1', '--e2', '--e3', '--border', '--border-subtle',
+      '--text-hi', '--text-mid', '--text-lo',
+      '--accent', '--accent-hover', '--accent-glow', '--accent-subtle',
+      '--green', '--green-subtle', '--red', '--red-subtle', '--amber',
+      '--shadow-card', '--shadow-float',
+      '--sidebar-bg', '--sidebar-border', '--sidebar-text', '--sidebar-text-active',
+      '--sidebar-item-hover', '--sidebar-item-active', '--sidebar-accent',
+      '--main-bg', '--main-surface', '--main-surface-2', '--main-border',
+      '--text-primary', '--text-secondary', '--text-muted',
+      '--input-bg', '--input-border', '--input-border-focus',
+      '--scrollbar-thumb',
+    ];
+    for (const key of keys) root.style.removeProperty(key);
   }
 }
 

@@ -395,6 +395,16 @@
 .btn-export:hover:not(:disabled) { background: var(--e3); color: var(--text-hi); }
 .btn-export:disabled { cursor: not-allowed; opacity: 0.5; }
 
+/* Model dropdown readability fix across browsers: force option colors */
+.model-select {
+  color: var(--text-primary);
+  background: var(--input-bg);
+}
+.model-select option {
+  color: var(--text-primary);
+  background: var(--main-bg);
+}
+
 @keyframes pulse-live {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.4; transform: scale(0.8); }

@@ -14,14 +14,17 @@ import {
 } from '@nestjs/common'
 import {
   CreateMeetingRequestSchema,
+  EditSummaryRequestSchema,
   EditTranscriptRequestSchema,
   ListMeetingsQuerySchema,
   RealtimeTranscriptRequestSchema,
   UpdateMeetingRequestSchema,
   type CreateMeetingRequest,
+  type EditSummaryRequest,
   type EditTranscriptRequest,
   type ListMeetingsQuery,
   type MeetingResponse,
+  type MeetingSummary,
   type RealtimeTranscriptRequest,
   type SpeakerResponse,
   type UpdateMeetingRequest
@@ -108,6 +111,15 @@ export class MeetingsController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
   ): Promise<SummaryResponse> {
     return this.meetings.getSummary(id, ownerId)
+  }
+
+  @Patch(':id/summary')
+  async editSummary(
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @Body(new ZodValidationPipe(EditSummaryRequestSchema)) body: EditSummaryRequest
+  ): Promise<MeetingSummary> {
+    return this.meetings.editSummary(id, ownerId, body)
   }
 
   /**

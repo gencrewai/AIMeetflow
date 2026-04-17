@@ -87,4 +87,26 @@ export class TranscriptsRepository {
       }
     })
   }
+
+  /**
+   * Retrieve ALL current transcript versions for a meeting.
+   *
+   * Multi-file flow: a meeting may have N current versions (one per
+   * recording / uploaded file). Each version's segments are returned
+   * independently so the UI can display them as separate transcript cards.
+   */
+  async findAllCurrentVersions(
+    meetingId: string
+  ): Promise<(TranscriptVersion & { segments: (TranscriptSegment & { speaker: Speaker | null })[] })[]> {
+    return this.prisma.transcriptVersion.findMany({
+      where: { meetingId, isCurrent: true },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        segments: {
+          orderBy: { startMs: 'asc' },
+          include: { speaker: true }
+        }
+      }
+    })
+  }
 }

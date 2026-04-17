@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
 import { TranscribeProcessor, TRANSCRIBE_QUEUE } from './transcribe.processor';
 import { TranscribeService } from './transcribe.service';
 import { STT_ADAPTER } from './stt.adapter';
+import { StubSttAdapter } from './stub-stt.adapter';
 import { WhisperSttAdapter } from './whisper-stt.adapter';
 import { TranscriptRepository } from '../../repositories/transcript.repository';
 import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
@@ -19,9 +21,22 @@ import { DIARIZE_QUEUE } from '../diarize/diarize.processor';
     TranscribeProcessor,
     TranscribeService,
     TranscriptRepository,
+    StubSttAdapter,
+    WhisperSttAdapter,
     {
       provide: STT_ADAPTER,
-      useClass: WhisperSttAdapter,
+      inject: [ConfigService, WhisperSttAdapter, StubSttAdapter],
+      useFactory: (
+        config: ConfigService,
+        whisperAdapter: WhisperSttAdapter,
+        stubAdapter: StubSttAdapter,
+      ) => {
+        const provider = config.get<string>('STT_PROVIDER') ?? 'stub';
+        if (provider === 'whisper') {
+          return whisperAdapter;
+        }
+        return stubAdapter;
+      },
     },
   ],
 })
