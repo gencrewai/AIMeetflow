@@ -871,9 +871,10 @@ function MeetingDetailPage(): JSX.Element {
               <textarea
                 value={editedSummaryText}
                 onChange={(e) => setEditedSummaryText(e.target.value)}
-                rows={6}
+                rows={18}
                 style={{
                   width: '100%',
+                  minHeight: 320,
                   fontSize: 14,
                   lineHeight: 1.7,
                   color: 'var(--text-hi)',
