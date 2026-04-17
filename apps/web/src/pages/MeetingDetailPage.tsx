@@ -395,7 +395,7 @@ function MeetingDetailPage(): JSX.Element {
       .catch(() => {
         setTranscriptVersions([]);
       });
-  }, [meetingId, meetingQuery.data?.status, transcriptRefetchTick]);
+  }, [meetingId, meetingQuery.data, transcriptRefetchTick]);
 
   const langMutation = useMutation({
     mutationFn: (lang: MeetingLanguage) => api.meetings.update(meetingId!, { language: lang }),

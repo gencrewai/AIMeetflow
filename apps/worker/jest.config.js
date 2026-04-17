@@ -1,6 +1,5 @@
-import type { Config } from 'jest'
-
-const config: Config = {
+/** @type {import('jest').Config} */
+module.exports = {
   moduleFileExtensions: ['ts', 'js', 'json'],
   rootDir: 'src',
   testRegex: '.*\\.spec\\.ts$',
@@ -13,5 +12,3 @@ const config: Config = {
     '^@meetflow/shared-types/(.*)$': '<rootDir>/../../packages/shared-types/src/$1',
   },
 }
-
-export default config
