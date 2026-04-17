@@ -222,6 +222,10 @@ function MeetingDetailPage(): JSX.Element {
 
   const stopRecording = (): void => {
     const captured = rt.sentences.slice();
+    const trailingPartial = rt.partial.trim();
+    if (trailingPartial) {
+      captured.push(trailingPartial);
+    }
     rt.stop();
     if (meetingId && captured.length > 0) {
       void api.meetings
@@ -439,7 +443,7 @@ function MeetingDetailPage(): JSX.Element {
                   ? 'OpenAI 세션 준비 중 (최초 ~3초 소요)...'
                   : recording && sessionReady
                     ? '실시간 전사 중 — 말씀해 보세요'
-                    : '전사 완료 ✓'}
+                    : '실시간 전사 완료 ✓'}
             </span>
           </div>
           <div className="space-y-1 overflow-y-auto pr-1" style={{ maxHeight: 320 }}>
@@ -465,7 +469,7 @@ function MeetingDetailPage(): JSX.Element {
       <section className="card-proto">
         <div className="card-body">
           <div className="mb-3 flex items-center gap-2">
-            <span className="card-label" style={{ marginBottom: 0 }}>전사 완료</span>
+            <span className="card-label" style={{ marginBottom: 0 }}>회의록 전사</span>
             <span className="text-[11px]" style={{ color: 'var(--text-lo)' }}>
               {`${transcript.length}개 세그먼트`}
             </span>

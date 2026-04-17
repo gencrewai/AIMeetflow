@@ -1,20 +1,24 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 import type {
   AdminUserResponse,
+  AdminRealtimeSttConfigResponse,
   AuditLogQuery,
   AuditLogResponse,
   PaginationQuery,
   PaginationResponse,
+  UpdateRealtimeSttConfigRequest,
   UpdateUserRoleRequest
 } from '@meetflow/shared-types'
 import { AdminRepository } from './admin.repository'
 import { AuditService } from '../../common/audit/audit.service'
+import { RuntimeFlagsService, type TranscribeModelOption } from '../../common/runtime-flags/runtime-flags.service'
 
 @Injectable()
 export class AdminService {
   constructor(
     private readonly repo: AdminRepository,
     private readonly audit: AuditService,
+    private readonly runtimeFlags: RuntimeFlagsService,
   ) {}
 
   async listUsers(query: PaginationQuery): Promise<PaginationResponse<AdminUserResponse>> {
@@ -59,5 +63,33 @@ export class AdminService {
       to: query.to,
     })
     return { items, total, page: query.page, limit: query.limit }
+  }
+
+  async getRealtimeSttConfig(): Promise<AdminRealtimeSttConfigResponse> {
+    return this.runtimeFlags.getRealtimeSttConfigState()
+  }
+
+  async updateRealtimeSttConfig(
+    input: UpdateRealtimeSttConfigRequest,
+    adminId: string,
+    ipAddress?: string,
+  ): Promise<AdminRealtimeSttConfigResponse> {
+    const state = await this.runtimeFlags.setRealtimeTranscribeModelOverride(
+      input.model as TranscribeModelOption | null,
+    )
+
+    this.audit.log({
+      userId: adminId,
+      action: 'update_realtime_stt_model',
+      resource: 'feature_flag',
+      resourceId: 'realtime_stt_model',
+      metadata: {
+        runtime_override_model: state.runtime_override_model,
+        effective_model: state.effective_model,
+      },
+      ipAddress: ipAddress ?? null,
+    })
+
+    return state
   }
 }

@@ -58,6 +58,7 @@ const EnvSchema = z
       ),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 chars (HS256 minimum)'),
     REDIS_URL: z.string().regex(/^redis:\/\//, 'must start with redis://'),
+    OPENAI_REALTIME_TRANSCRIBE_MODEL: z.string().optional(),
     CORS_ORIGIN: z.string().url().optional(),
     PORT: z.coerce.number().int().positive().optional(),
     NODE_ENV: z.enum(['development', 'test', 'production']).optional()

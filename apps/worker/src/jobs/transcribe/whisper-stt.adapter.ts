@@ -7,11 +7,11 @@ import type { Job } from 'bullmq';
 import type { SttAdapter, SttResult } from './stt.adapter';
 
 /**
- * WhisperSttAdapter — production STT via OpenAI whisper-1.
+ * WhisperSttAdapter — production STT via OpenAI Audio Transcriptions API.
  *
  * Flow:
  *   1. Fetch audio bytes from MinIO using storage_key (passed as audioUrl)
- *   2. Send to OpenAI Whisper API (verbose_json → segments with timestamps)
+ *   2. Send to OpenAI transcription model (verbose_json → segments with timestamps)
  *   3. Filter hallucinated segments (no_speech_prob > 0.4) + dedup loops
  *   4. Report BullMQ progress: 10% after fetch, 90% after transcription
  */
@@ -21,6 +21,7 @@ export class WhisperSttAdapter implements SttAdapter {
   private readonly openai: OpenAI;
   private readonly s3: S3Client;
   private readonly bucket: string;
+  private readonly transcribeModel: string;
 
   constructor(config: ConfigService) {
     this.openai = new OpenAI({
@@ -40,10 +41,11 @@ export class WhisperSttAdapter implements SttAdapter {
     });
 
     this.bucket = config.get<string>('MINIO_BUCKET') ?? 'meetflow-audio';
+    this.transcribeModel = config.get<string>('OPENAI_BATCH_TRANSCRIBE_MODEL') ?? 'whisper-1';
   }
 
   async transcribe(storageKey: string, language: string, job?: Job): Promise<SttResult> {
-    this.logger.log(`whisper transcribe key=${storageKey} lang=${language}`);
+    this.logger.log(`batch transcribe key=${storageKey} lang=${language} model=${this.transcribeModel}`);
 
     // 1. Download from MinIO
     await job?.updateProgress(10);
@@ -64,12 +66,12 @@ export class WhisperSttAdapter implements SttAdapter {
 
     await job?.updateProgress(30);
 
-    // 2. Transcribe via OpenAI whisper-1
+    // 2. Transcribe via OpenAI Audio API
     const filename = storageKey.split('/').pop() ?? 'audio.webm';
     const file = await toFile(buffer, filename, { type: 'audio/webm' });
 
     const transcription = await this.openai.audio.transcriptions.create({
-      model: 'whisper-1',
+      model: this.transcribeModel,
       file,
       language: language === 'ko' ? 'ko' : 'en',
       temperature: 0,

@@ -12,6 +12,7 @@ const SharedMeetingPage = lazy(() => import('./pages/SharedMeetingPage'));
 const SearchPage = lazy(() => import('./pages/SearchPage'));
 const AdminUsersPage = lazy(() => import('./pages/admin/UsersPage'));
 const AdminAuditLogPage = lazy(() => import('./pages/admin/AuditLogPage'));
+const AdminFeatureFlagsPage = lazy(() => import('./pages/admin/FeatureFlagsPage'));
 
 function LazyFallback(): JSX.Element {
   return (
@@ -85,6 +86,14 @@ function App(): JSX.Element {
           element={
             <RequireAdmin>
               <AdminAuditLogPage />
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/admin/feature-flags"
+          element={
+            <RequireAdmin>
+              <AdminFeatureFlagsPage />
             </RequireAdmin>
           }
         />

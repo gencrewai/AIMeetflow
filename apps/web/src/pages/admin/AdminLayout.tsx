@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 const NAV_ITEMS = [
   { path: '/admin/users', label: '사용자 관리' },
   { path: '/admin/audit-logs', label: '감사 로그' },
+  { path: '/admin/feature-flags', label: 'Feature Flags' },
 ] as const;
 
 function AdminLayout({ children }: { children: ReactNode }): JSX.Element {

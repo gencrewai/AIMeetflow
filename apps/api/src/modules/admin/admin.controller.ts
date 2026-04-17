@@ -13,12 +13,15 @@ import type { Request } from 'express'
 import {
   AuditLogQuerySchema,
   PaginationQuerySchema,
+  UpdateRealtimeSttConfigRequestSchema,
   UpdateUserRoleRequestSchema,
   type AdminUserResponse,
+  type AdminRealtimeSttConfigResponse,
   type AuditLogQuery,
   type AuditLogResponse,
   type PaginationQuery,
   type PaginationResponse,
+  type UpdateRealtimeSttConfigRequest,
   type UpdateUserRoleRequest
 } from '@meetflow/shared-types'
 import { AdminService } from './admin.service'
@@ -54,5 +57,19 @@ export class AdminController {
     @Query(new ZodValidationPipe(AuditLogQuerySchema)) query: AuditLogQuery
   ): Promise<PaginationResponse<AuditLogResponse>> {
     return this.admin.listAuditLogs(query)
+  }
+
+  @Get('stt/realtime')
+  async getRealtimeSttConfig(): Promise<AdminRealtimeSttConfigResponse> {
+    return this.admin.getRealtimeSttConfig()
+  }
+
+  @Patch('stt/realtime')
+  async updateRealtimeSttConfig(
+    @CurrentUser('id') adminId: string,
+    @Body(new ZodValidationPipe(UpdateRealtimeSttConfigRequestSchema)) body: UpdateRealtimeSttConfigRequest,
+    @Req() req: Request
+  ): Promise<AdminRealtimeSttConfigResponse> {
+    return this.admin.updateRealtimeSttConfig(body, adminId, req.ip)
   }
 }

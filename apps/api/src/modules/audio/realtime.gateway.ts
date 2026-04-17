@@ -22,6 +22,7 @@ import * as http from 'http'
 import * as jwt from 'jsonwebtoken'
 import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '../../prisma/prisma.service'
+import { RuntimeFlagsService } from '../../common/runtime-flags/runtime-flags.service'
 
 interface RealtimeSession {
   openaiWs: WsWebSocket
@@ -44,6 +45,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   constructor(
     private readonly config: ConfigService,
     private readonly prisma: PrismaService,
+    private readonly runtimeFlags: RuntimeFlagsService,
   ) {}
 
   async handleConnection(
@@ -89,7 +91,7 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     }
 
     const apiKey = this.config.getOrThrow<string>('OPENAI_API_KEY')
-    this.logger.log(`openai api key prefix=${apiKey.substring(0, 7)}... length=${apiKey.length}`)
+    const realtimeTranscribeModel = this.runtimeFlags.getRealtimeTranscribeModel()
 
     // ── 2. Open connection to OpenAI Realtime API ─────────────────────────────
     const openaiWs = new WsWebSocket(
@@ -118,19 +120,22 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
         session: {
           modalities: ['audio', 'text'],
           input_audio_transcription: {
-            model: 'whisper-1',
+            model: realtimeTranscribeModel,
           },
           turn_detection: {
             type: 'server_vad',
-            threshold: 0.5,
+            threshold: 0.45,
             prefix_padding_ms: 300,
-            silence_duration_ms: 500,
+            // Lower silence window so each utterance is finalized sooner.
+            silence_duration_ms: 300,
             create_response: false,
           },
         },
       }
       openaiWs.send(JSON.stringify(sessionUpdate))
-      this.logger.log(`session.update sent meeting=${meetingId}`)
+      this.logger.log(
+        `session.update sent meeting=${meetingId} sttModel=${realtimeTranscribeModel}`,
+      )
     })
 
     // ── 4. Relay OpenAI → Browser ─────────────────────────────────────────────

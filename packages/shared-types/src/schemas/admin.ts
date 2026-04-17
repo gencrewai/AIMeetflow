@@ -57,3 +57,24 @@ export const AuditLogQuerySchema = PaginationQuerySchema.extend({
   to: z.string().datetime().optional(),
 })
 export type AuditLogQuery = z.infer<typeof AuditLogQuerySchema>
+
+export const TranscribeModelOptionSchema = z.enum([
+  'whisper-1',
+  'gpt-4o-mini-transcribe',
+  'gpt-4o-transcribe',
+])
+export type TranscribeModelOption = z.infer<typeof TranscribeModelOptionSchema>
+
+export const AdminRealtimeSttConfigResponseSchema = z.object({
+  allowed_models: z.array(TranscribeModelOptionSchema),
+  env_default_model: TranscribeModelOptionSchema,
+  runtime_override_model: TranscribeModelOptionSchema.nullable(),
+  effective_model: TranscribeModelOptionSchema,
+  source: z.enum(['env_default', 'runtime_override']),
+})
+export type AdminRealtimeSttConfigResponse = z.infer<typeof AdminRealtimeSttConfigResponseSchema>
+
+export const UpdateRealtimeSttConfigRequestSchema = z.object({
+  model: TranscribeModelOptionSchema.nullable(),
+})
+export type UpdateRealtimeSttConfigRequest = z.infer<typeof UpdateRealtimeSttConfigRequestSchema>
