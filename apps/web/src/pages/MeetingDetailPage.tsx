@@ -223,6 +223,9 @@ function MeetingDetailPage(): JSX.Element {
   const [editedSummaryText, setEditedSummaryText] = useState('');
   const [editedDecisions, setEditedDecisions] = useState<string[]>([]);
 
+  // Counter to force transcript re-fetch after realtime save completes
+  const [transcriptRefetchTick, setTranscriptRefetchTick] = useState(0);
+
   // Flat segment list derived from all versions — used for existence checks
   const allSegments = useMemo(
     () => transcriptVersions.flatMap((v) => v.segments),
@@ -278,12 +281,7 @@ function MeetingDetailPage(): JSX.Element {
     onSuccess: () => {
       setEditingTranscript(false);
       setEditedSegments(new Map());
-      // Re-fetch all transcript versions to reflect the edit
-      if (meetingId) {
-        void api.meetings.getTranscript(meetingId).then((res) => {
-          setTranscriptVersions(res?.versions ?? []);
-        });
-      }
+      setTranscriptRefetchTick((t) => t + 1);
       void queryClient.invalidateQueries({ queryKey: ['meeting-summary', meetingId] });
     },
     onError: (err) => {
@@ -339,7 +337,7 @@ function MeetingDetailPage(): JSX.Element {
       .catch(() => {
         setTranscriptVersions([]);
       });
-  }, [meetingId, meetingQuery.data?.status]);
+  }, [meetingId, meetingQuery.data?.status, transcriptRefetchTick]);
 
   const langMutation = useMutation({
     mutationFn: (lang: MeetingLanguage) => api.meetings.update(meetingId!, { language: lang }),
@@ -394,6 +392,9 @@ function MeetingDetailPage(): JSX.Element {
         .then(() => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
           void queryClient.invalidateQueries({ queryKey: ['meeting-transcript', meetingId] });
+          // Trigger transcript re-fetch so the persisted segments appear
+          // and the "회의록 작성" CTA becomes visible.
+          setTranscriptRefetchTick((t) => t + 1);
         })
         .catch((err) => {
           setError(
