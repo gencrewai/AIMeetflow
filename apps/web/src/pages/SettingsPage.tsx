@@ -3,7 +3,12 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { UpdateProfileRequest, UserProfileResponse } from '@meetflow/shared-types';
+import type {
+  AdminRealtimeSttConfigResponse,
+  UpdateProfileRequest,
+  UpdateRealtimeSttConfigRequest,
+  UserProfileResponse,
+} from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { AppLayout } from '../components/AppLayout';
 import { queryKeys } from '../lib/queryKeys';
@@ -22,6 +27,7 @@ function SettingsPage(): JSX.Element {
 
           <ProfileSection />
           <PasswordSection />
+          <AdminRealtimeSttSection />
         </div>
       </div>
     </AppLayout>
@@ -305,6 +311,107 @@ function PasswordSection(): JSX.Element {
           {mutation.isPending ? '변경 중...' : '비밀번호 변경'}
         </button>
       </form>
+    </section>
+  );
+}
+
+function AdminRealtimeSttSection(): JSX.Element | null {
+  const queryClient = useQueryClient();
+  const { data: profile } = useQuery<UserProfileResponse, ApiError>({
+    queryKey: ['profile'],
+    queryFn: () => api.users.getProfile(),
+  });
+  const isAdmin = profile?.role === 'admin';
+
+  const { data: config, isLoading, isError, error } = useQuery<AdminRealtimeSttConfigResponse, ApiError>({
+    queryKey: ['admin', 'stt', 'realtime'],
+    queryFn: () => api.admin.getRealtimeSttConfig(),
+    enabled: isAdmin,
+  });
+
+  const mutation = useMutation({
+    mutationFn: (body: UpdateRealtimeSttConfigRequest) => api.admin.updateRealtimeSttConfig(body),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'stt', 'realtime'] });
+    },
+  });
+
+  if (!isAdmin) return null;
+
+  return (
+    <section
+      className="mt-6 rounded-xl p-5"
+      style={{ background: 'var(--main-surface)', border: '1px solid var(--main-border)' }}
+    >
+      <h2 className="mb-1 text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+        실시간 전사 모델 (관리자)
+      </h2>
+      <p className="mb-4 text-xs" style={{ color: 'var(--text-muted)' }}>
+        저장 즉시 적용되며, 이미 열린 녹음 세션은 다음 시작부터 새 모델이 반영됩니다.
+      </p>
+
+      {isLoading && (
+        <div className="h-10 animate-pulse rounded" style={{ background: 'var(--main-surface-2)' }} />
+      )}
+
+      {isError && (
+        <p className="text-xs" style={{ color: 'var(--status-failed)' }}>
+          설정 로드 실패: {error instanceof ApiError ? error.message : '오류가 발생했습니다'}
+        </p>
+      )}
+
+      {config && (
+        <>
+          <label className="mb-1.5 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            모델 선택
+          </label>
+          <select
+            value={config.runtime_override_model ?? '__env_default__'}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next !== '__env_default__' && !config.allowed_models.includes(next as AdminRealtimeSttConfigResponse['effective_model'])) {
+                return;
+              }
+              mutation.mutate({
+                model:
+                  next === '__env_default__'
+                    ? null
+                    : (next as AdminRealtimeSttConfigResponse['effective_model']),
+              });
+            }}
+            disabled={mutation.isPending}
+            className="model-select w-full rounded-lg px-3 py-2 text-sm outline-none"
+            style={{
+              background: 'var(--input-bg)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--input-border)',
+            }}
+          >
+            <option value="__env_default__">기본값 사용 ({config.env_default_model})</option>
+            {config.allowed_models.map((model) => (
+              <option key={model} value={model}>
+                {model}
+              </option>
+            ))}
+          </select>
+
+          <div className="mt-3 space-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <p>effective: {config.effective_model}</p>
+            <p>source: {config.source === 'runtime_override' ? 'runtime override' : 'env default'}</p>
+          </div>
+
+          {mutation.isError && (
+            <p className="mt-2 text-xs" style={{ color: 'var(--status-failed)' }}>
+              저장 실패: {mutation.error instanceof ApiError ? mutation.error.message : '오류가 발생했습니다'}
+            </p>
+          )}
+          {mutation.isPending && (
+            <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+              저장 중...
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }

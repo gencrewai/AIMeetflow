@@ -5,6 +5,7 @@ import type {
   AuditLogResponse,
   CreateMeetingRequest,
   CreateShareLinkRequest,
+  EditSummaryRequest,
   EditTranscriptRequest,
   ListMeetingsQuery,
   LoginRequest,
@@ -182,6 +183,7 @@ interface SignupResponseBody {
 }
 
 export interface TranscriptSegment {
+  id: string;
   start_ms: number;
   end_ms: number;
   text: string;
@@ -189,9 +191,14 @@ export interface TranscriptSegment {
   speaker_label: string | null;
 }
 
-export interface TranscriptResponse {
+export interface TranscriptVersionEntry {
   version_id: string;
+  created_at: string;
   segments: TranscriptSegment[];
+}
+
+export interface TranscriptResponse {
+  versions: TranscriptVersionEntry[];
 }
 
 export interface SummaryResponse {
@@ -244,6 +251,8 @@ export const api = {
         `meetings/${id}/summarize`,
         { method: 'POST' },
       ),
+    editSummary: (id: string, body: EditSummaryRequest) =>
+      request<MeetingSummary>(`meetings/${id}/summary`, { method: 'PATCH', body }),
     getSpeakers: (id: string) =>
       request<SpeakerResponse[]>(`meetings/${id}/speakers`),
     editTranscript: (id: string, body: EditTranscriptRequest) =>

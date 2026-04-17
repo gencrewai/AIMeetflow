@@ -328,41 +328,12 @@ export function Sidebar(): JSX.Element {
       className={`sidebar-proto${collapsed ? ' collapsed' : ''}`}
       style={{ padding: '12px 10px' }}
     >
-      {/* 1. Logo row — symbol + text + toggle */}
+      {/* 1. Logo row — symbol + text + collapse toggle */}
       <div
-        className="flex items-center relative"
+        className="flex items-center"
         style={{ height: 36, padding: '0 4px', marginBottom: 8, gap: 8, flexShrink: 0 }}
       >
-        {/* expand button (collapsed state) — overlay */}
-        {collapsed && (
-          <button
-            type="button"
-            onClick={() => setCollapsed(false)}
-            className="absolute rounded-[10px] transition-colors flex items-center justify-center"
-            style={{
-              left: 0, top: 0, width: 36, height: 36,
-              color: 'var(--text-lo)',
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-            }}
-            onMouseEnter={(e) => {
-              const el = e.currentTarget as HTMLElement;
-              el.style.background = 'var(--e2)';
-              el.style.color = 'var(--text-mid)';
-            }}
-            onMouseLeave={(e) => {
-              const el = e.currentTarget as HTMLElement;
-              el.style.background = 'transparent';
-              el.style.color = 'var(--text-lo)';
-            }}
-            title="사이드바 열기"
-          >
-            <ExpandIcon />
-          </button>
-        )}
-
-        {/* logo symbol — accent M box (unchanged) */}
+        {/* logo symbol — accent M box */}
         <div
           className="flex items-center justify-center flex-shrink-0 rounded-lg text-[11px] font-bold"
           style={{ width: 24, height: 24, background: 'var(--accent)', color: 'var(--on-accent)' }}
@@ -382,7 +353,7 @@ export function Sidebar(): JSX.Element {
           meetflow
         </span>
 
-        {/* collapse button (expanded state) */}
+        {/* collapse button (expanded state only) */}
         <button
           type="button"
           onClick={() => setCollapsed(true)}
@@ -449,6 +420,36 @@ export function Sidebar(): JSX.Element {
         }
       />
 
+      {/* 2b. Expand button — below nav icons, only in collapsed state */}
+      {collapsed && (
+        <button
+          type="button"
+          onClick={() => setCollapsed(false)}
+          className="flex items-center justify-center rounded-[9px] transition-colors"
+          style={{
+            width: 36, height: 34, flexShrink: 0,
+            color: 'var(--text-lo)',
+            background: 'transparent',
+            border: 'none',
+            cursor: 'pointer',
+            marginTop: 4,
+          }}
+          onMouseEnter={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'var(--e2)';
+            el.style.color = 'var(--text-mid)';
+          }}
+          onMouseLeave={(e) => {
+            const el = e.currentTarget as HTMLElement;
+            el.style.background = 'transparent';
+            el.style.color = 'var(--text-lo)';
+          }}
+          title="사이드바 열기"
+        >
+          <ExpandIcon />
+        </button>
+      )}
+
       {/* 3. Section label — "최근 미팅" + new-meeting button (expanded only) */}
       {!collapsed && (
         <div
@@ -501,34 +502,38 @@ export function Sidebar(): JSX.Element {
         </div>
       )}
 
-      {/* 4. Meeting list — scrollable */}
-      <nav className="flex-1 overflow-y-auto">
-        {meetingsQuery.isLoading && (
-          <div className="space-y-1" style={{ padding: '4px 0' }}>
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="animate-pulse rounded-md"
-                style={{ height: 28, background: 'var(--e2)' }} />
+      {/* 4. Meeting list — scrollable, hidden when collapsed */}
+      {!collapsed && (
+        <nav className="flex-1 overflow-y-auto">
+          {meetingsQuery.isLoading && (
+            <div className="space-y-1" style={{ padding: '4px 0' }}>
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="animate-pulse rounded-md"
+                  style={{ height: 28, background: 'var(--e2)' }} />
+              ))}
+            </div>
+          )}
+          {!meetingsQuery.isLoading && meetings.length === 0 && (
+            <p className="text-center text-xs" style={{ padding: '16px 8px', color: 'var(--text-lo)' }}>
+              미팅이 없습니다
+            </p>
+          )}
+          <ul className="space-y-0.5">
+            {meetings.map((meeting) => (
+              <MeetingRow
+                key={meeting.id}
+                meeting={meeting}
+                isActive={meeting.id === activeMeetingId}
+                collapsed={collapsed}
+                onDelete={(id) => deleteMutation.mutate(id)}
+                onRename={(id, t) => renameMutation.mutate({ id, title: t })}
+              />
             ))}
-          </div>
-        )}
-        {!meetingsQuery.isLoading && meetings.length === 0 && !collapsed && (
-          <p className="text-center text-xs" style={{ padding: '16px 8px', color: 'var(--text-lo)' }}>
-            미팅이 없습니다
-          </p>
-        )}
-        <ul className="space-y-0.5">
-          {meetings.map((meeting) => (
-            <MeetingRow
-              key={meeting.id}
-              meeting={meeting}
-              isActive={meeting.id === activeMeetingId}
-              collapsed={collapsed}
-              onDelete={(id) => deleteMutation.mutate(id)}
-              onRename={(id, t) => renameMutation.mutate({ id, title: t })}
-            />
-          ))}
-        </ul>
-      </nav>
+          </ul>
+        </nav>
+      )}
+      {/* spacer when collapsed — push footer to bottom */}
+      {collapsed && <div className="flex-1" />}
 
       {/* 5. Footer — avatar + theme toggle + logout */}
       <div
