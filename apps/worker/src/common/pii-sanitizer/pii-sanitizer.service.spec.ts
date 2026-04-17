@@ -1,95 +1,31 @@
 import { PiiSanitizerService } from './pii-sanitizer.service'
 
-describe('PiiSanitizerService', () => {
+describe('PiiSanitizerService (Worker wrapper)', () => {
   let service: PiiSanitizerService
 
   beforeEach(() => {
     service = new PiiSanitizerService()
   })
 
-  describe('email masking', () => {
-    it('should mask simple email', () => {
-      expect(service.sanitize('contact user@example.com please'))
-        .toBe('contact [EMAIL] please')
-    })
-
-    it('should mask multiple emails', () => {
-      expect(service.sanitize('from a@b.com to c@d.org'))
-        .toBe('from [EMAIL] to [EMAIL]')
-    })
-
-    it('should mask email with special chars', () => {
-      expect(service.sanitize('user.name+tag@sub.domain.co.kr'))
-        .toBe('[EMAIL]')
-    })
+  it('should delegate to shared sanitizePii and mask email', () => {
+    expect(service.sanitize('contact user@example.com please')).toBe('contact [EMAIL] please')
   })
 
-  describe('phone masking', () => {
-    it('should mask Korean mobile (010-xxxx-xxxx)', () => {
-      expect(service.sanitize('call 010-1234-5678'))
-        .toBe('call [PHONE]')
-    })
-
-    it('should mask +82 format', () => {
-      expect(service.sanitize('+821012345678'))
-        .toBe('[PHONE]')
-    })
-
-    it('should mask landline (02-xxx-xxxx)', () => {
-      expect(service.sanitize('office 02-123-4567'))
-        .toBe('office [PHONE]')
-    })
+  it('should delegate to shared sanitizePii and mask phone', () => {
+    expect(service.sanitize('call 010-1234-5678')).toBe('call [PHONE]')
   })
 
-  describe('RRN masking', () => {
-    it('should mask RRN that does not overlap with phone pattern', () => {
-      // Use an RRN with no '0' digit to avoid triggering the phone regex
-      // (which requires a leading 0 or +82).
-      expect(service.sanitize('ssn 991215-2345678'))
-        .toBe('ssn [RRN]')
-    })
-
-    it('should mask RRN without dash', () => {
-      expect(service.sanitize('9912152345678'))
-        .toBe('[RRN]')
-    })
-
-    it('should mask full RRN even when phone pattern could overlap', () => {
-      const result = service.sanitize('ssn 901231-1234567')
-      expect(result).toBe('ssn [RRN]')
-    })
+  it('should delegate to shared sanitizePii and mask RRN', () => {
+    expect(service.sanitize('ssn 991215-2345678')).toBe('ssn [RRN]')
   })
 
-  describe('passthrough', () => {
-    it('should not modify text without PII', () => {
-      const text = 'This is a normal meeting transcript about Q4 planning.'
-      expect(service.sanitize(text)).toBe(text)
-    })
-
-    it('should handle empty string', () => {
-      expect(service.sanitize('')).toBe('')
-    })
+  it('should handle non-string input', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(service.sanitize(null as any)).toBe('')
   })
 
-  describe('combined PII', () => {
-    it('should mask email and phone in one string', () => {
-      const input = 'Contact john@example.com or 010-9876-5432'
-      const result = service.sanitize(input)
-      expect(result).toContain('[EMAIL]')
-      expect(result).toContain('[PHONE]')
-      expect(result).not.toContain('john@example.com')
-      expect(result).not.toContain('010-9876-5432')
-    })
-
-    it('should mask all PII types including overlapping RRN pattern', () => {
-      const input = 'Email: john@example.com, Phone: 010-9876-5432, RRN: 901231-1234567'
-      const result = service.sanitize(input)
-      expect(result).toContain('[EMAIL]')
-      expect(result).toContain('[PHONE]')
-      expect(result).toContain('[RRN]')
-      expect(result).not.toContain('john@example.com')
-      expect(result).not.toContain('010-9876-5432')
-      expect(result).not.toContain('901231-1234567')
-    })
+  it('should pass through clean text', () => {
+    const text = 'This is a normal meeting transcript about Q4 planning.'
+    expect(service.sanitize(text)).toBe(text)
   })
 })
