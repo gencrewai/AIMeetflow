@@ -1355,12 +1355,13 @@ function MeetingDetailPage(): JSX.Element {
                 if (titleDirty) commitTitle()
               }}
               onKeyDown={(e) => {
+                const el = e.target as HTMLInputElement
                 if (e.key === 'Enter') {
-                  ;(e.target as HTMLInputElement).blur()
+                  el.blur()
                 } else if (e.key === 'Escape') {
                   if (meeting) setTitleDraft(meeting.title)
                   setTitleDirty(false)
-                  ;(e.target as HTMLInputElement).blur()
+                  el.blur()
                 }
               }}
               aria-label="회의록 제목"
