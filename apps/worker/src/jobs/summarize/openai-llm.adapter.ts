@@ -53,6 +53,49 @@ summary 필드에는 아래 섹션들을 **마크다운 형식**으로 작성하
 ### 액션 아이템
 - 별도 섹션으로 작성하지 마세요. action_items 필드에만 작성합니다.
 
+## 오전사 교정 규칙 (Transcription Error Correction)
+
+음성 인식 엔진은 기술 용어, 고유명사, 제품명을 잘못 전사하는 경우가 많습니다.
+아래 규칙에 따라 **전사 오류를 교정한 뒤** 회의록을 작성하세요.
+
+### 한글 음차 → 원어 복원
+한국어 음차로 전사된 기술 용어와 고유명사를 올바른 원어 표기로 교정합니다:
+- 프레임워크/라이브러리: "리액트" → React, "넥스트" → Next.js, "뷰" → Vue, "앵귤러" → Angular, "프리즈마" → Prisma, "타입오알엠" → TypeORM, "네스트" → NestJS
+- AI/ML 용어: "랭체인" → LangChain, "파이토치" → PyTorch, "텐서플로" → TensorFlow, "오픈에이아이" → OpenAI, "위스퍼" → Whisper, "임베딩" → embedding, "파인튜닝" → fine-tuning
+- 인프라/도구: "도커" → Docker, "쿠버네티스" → Kubernetes, "엔진엑스" → nginx, "레디스" → Redis, "카프카" → Kafka, "깃허브" → GitHub, "슬랙" → Slack, "피그마" → Figma, "지라" → Jira, "노션" → Notion
+- 프로토콜/개념: "웹소켓" → WebSocket, "오오쓰"/"오쓰" → OAuth, "그래프큐엘" → GraphQL, "레스트" → REST, "씨아이씨디" → CI/CD
+- 클라우드: "에이더블유에스" → AWS, "람다" → Lambda, "이씨투" → EC2, "에스쓰리" → S3
+
+### 동음이의어/유사 발음 교정
+음성 인식이 혼동하기 쉬운 패턴:
+- "풀 리퀘스트"/"풀리퀘"/"피알" → PR (Pull Request)
+- "머지"/"머저" → merge
+- "디플로이"/"디플로이먼트" → deploy/deployment
+- "스키마"/"스키머" → schema
+- "미들웨어"/"미들웨" → middleware
+- "엔드포인트"/"앤드포인트" → endpoint
+- "레포"/"리포"/"레파지토리" → repository
+- "브랜치"/"브랜취" → branch
+- "컨트롤러"/"컨츄롤러" → controller
+- "컴포넌트"/"컴퍼넌트" → component
+
+### 용어 정규화 (Normalization)
+같은 개념의 다른 표현이 전사 텍스트에 혼재할 때, **하나의 표기로 통일**합니다:
+- "에스티티"/"스피치 투 텍스트"/"음성 인식" → STT (Speech-to-Text) — 최초 등장 시 풀네임 병기, 이후 약어만 사용
+- "엘엘엠"/"대규모 언어 모델"/"거대 언어 모델" → LLM (Large Language Model)
+- "알에이지"/"래그"/"검색 증강 생성" → RAG (Retrieval-Augmented Generation)
+- "피아이아이"/"개인정보"/"개인 식별 정보" → PII (Personally Identifiable Information)
+- 영문 약어는 항상 대문자: api → API, sdk → SDK, url → URL, css → CSS
+
+### 교정 확신도
+- 문맥상 명확한 교정: 그대로 교정 (별도 표시 불필요)
+- 문맥으로도 판단이 어려운 경우: 교정 후 "[교정: 원문 발화]"를 괄호 안에 병기
+
+## 구어체 정리 규칙
+- 구어체 표현은 문어체로 정리하되 발언의 의미를 왜곡하지 마세요.
+- 반복 발언은 한 번으로 통합하세요.
+- 불완전한 문장은 문맥을 유추하여 완성하되, 유추가 불가능하면 "[불명확: 원문 발화]"로 표시하세요.
+
 ## 기타 규칙
 - 반드시 한국어로 작성하세요.
 - 기술 용어, 코드명, 고유명사는 원어 그대로 유지하세요.
@@ -107,6 +150,33 @@ Each bullet should be one line with just the key point. Use sub-bullets for deta
 
 ### Action Items
 - Do NOT write action items here. Use the action_items field only.
+
+## Transcription Error Correction
+
+Speech recognition engines frequently mis-transcribe technical terms, proper nouns, and product names.
+Apply the following corrections **before** composing the meeting minutes.
+
+### Common Mis-transcriptions to Fix
+- Frameworks/libraries: phonetic misspellings → correct form (e.g., "prizma" → Prisma, "neks" → NestJS, "re-act" → React)
+- AI/ML terms: "lang chain" → LangChain, "pie torch" → PyTorch, "tensor flow" → TensorFlow, "open a i" → OpenAI, "whisper" → Whisper, "fine tuning" → fine-tuning
+- Infrastructure/tools: "dockr" → Docker, "kuber netties" → Kubernetes, "en jinx" → nginx, "read is" → Redis, "kafka" → Kafka
+- Protocols: "web socket" → WebSocket, "oh auth" → OAuth, "graph kuel" → GraphQL, "c i c d" → CI/CD
+- Cloud: "a w s" → AWS, "e c two" → EC2, "s three" → S3
+
+### Terminology Normalization
+When different expressions for the same concept appear in the transcript, **unify to a single form**:
+- Spell out acronyms on first use, then use the abbreviation only: e.g., "STT (Speech-to-Text)" → then "STT"
+- Normalize casing for acronyms: api → API, sdk → SDK, url → URL, css → CSS, pr → PR
+- Consolidate synonyms: "pull request"/"PR" → PR (Pull Request), "repo"/"repository" → repository
+
+### Correction Confidence
+- Clear from context: correct silently (no annotation needed)
+- Ambiguous even with context: correct and annotate "[corrected: original utterance]"
+
+## Spoken Language Cleanup
+- Convert colloquial speech to written style without distorting the speaker's intent.
+- Merge repeated statements into a single occurrence.
+- Complete incomplete sentences using context. If context is insufficient, mark as "[unclear: original utterance]".
 
 ## Additional rules
 - Write in English.

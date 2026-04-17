@@ -54,12 +54,9 @@ describe('PiiSanitizerService', () => {
         .toBe('[RRN]')
     })
 
-    it('should partially mask RRN when phone regex overlaps (known behavior)', () => {
-      // The phone regex runs before RRN and consumes '01231-1234' from
-      // '901231-1234567', leaving '9...567'. This is the current regex
-      // ordering behavior — not a bug, but a documented trade-off.
+    it('should mask full RRN even when phone pattern could overlap', () => {
       const result = service.sanitize('ssn 901231-1234567')
-      expect(result).toContain('[PHONE]')
+      expect(result).toBe('ssn [RRN]')
     })
   })
 
@@ -84,17 +81,15 @@ describe('PiiSanitizerService', () => {
       expect(result).not.toContain('010-9876-5432')
     })
 
-    it('should mask all PII types when RRN does not overlap with phone', () => {
-      // Use an RRN that starts with a non-zero-prefixed sequence to avoid
-      // the phone regex consuming part of it.
-      const input = 'Email: john@example.com, Phone: 010-9876-5432, RRN: 991215-2345678'
+    it('should mask all PII types including overlapping RRN pattern', () => {
+      const input = 'Email: john@example.com, Phone: 010-9876-5432, RRN: 901231-1234567'
       const result = service.sanitize(input)
       expect(result).toContain('[EMAIL]')
       expect(result).toContain('[PHONE]')
       expect(result).toContain('[RRN]')
       expect(result).not.toContain('john@example.com')
       expect(result).not.toContain('010-9876-5432')
-      expect(result).not.toContain('991215-2345678')
+      expect(result).not.toContain('901231-1234567')
     })
   })
 })
