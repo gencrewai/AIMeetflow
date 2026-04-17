@@ -1,4 +1,3 @@
-// FIXME(S3): add @nestjs/throttler on /auth/login + /auth/signup (5 req/min/IP)
 import { Module } from '@nestjs/common'
 import { ConfigModule, ConfigService } from '@nestjs/config'
 import { JwtModule } from '@nestjs/jwt'
@@ -6,6 +5,7 @@ import { PassportModule } from '@nestjs/passport'
 import { AuthController } from './auth.controller'
 import { AuthService } from './auth.service'
 import { AuthRepository } from './auth.repository'
+import { RedisBlacklistService } from './redis-blacklist.service'
 import { JwtStrategy } from './strategies/jwt.strategy'
 import { JwtAuthGuard } from './guards/jwt-auth.guard'
 
@@ -33,7 +33,7 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard'
     })
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthRepository, JwtStrategy, JwtAuthGuard],
+  providers: [AuthService, AuthRepository, RedisBlacklistService, JwtStrategy, JwtAuthGuard],
   exports: [AuthService, JwtAuthGuard]
 })
 export class AuthModule {}
