@@ -16,6 +16,7 @@ export const MeetingSummarySchema = z.object({
   id: z.string().uuid(),
   meeting_id: z.string().uuid(),
   transcript_version_id: z.string().uuid(),
+  short_summary: z.string().nullable().optional(),
   summary: z.string(),
   decisions: z.array(z.string()),
   action_items: z.array(z.string()),

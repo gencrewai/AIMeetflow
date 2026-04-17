@@ -6,6 +6,7 @@
  * it trusts that PiiSanitizer (the single LLM-input choke point) has run.
  */
 export interface LlmSummary {
+  shortSummary: string;
   summary: string;
   decisions: string[];
   actionItems: string[];
