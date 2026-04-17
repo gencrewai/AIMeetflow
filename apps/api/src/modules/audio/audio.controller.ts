@@ -10,14 +10,14 @@ import {
   Req,
   Sse,
   UseGuards,
-  type MessageEvent
+  type MessageEvent,
 } from '@nestjs/common'
 import type { Request } from 'express'
-import { map, merge, interval, type Observable } from 'rxjs'
+import { EMPTY, from, map, merge, mergeMap, interval, type Observable } from 'rxjs'
 import {
   RequestUploadUrlSchema,
   type RequestUploadUrl,
-  type UploadUrlResponse
+  type UploadUrlResponse,
 } from '@meetflow/shared-types'
 import { AudioService } from './audio.service'
 import { AudioEventsService } from './audio.events.service'
@@ -37,13 +37,13 @@ interface StartTranscriptionResponse {
 export class AudioController {
   constructor(
     private readonly audio: AudioService,
-    private readonly events: AudioEventsService
+    private readonly events: AudioEventsService,
   ) {}
 
   @Post('upload-url')
   async requestUploadUrl(
     @CurrentUser('id') ownerId: string,
-    @Body(new ZodValidationPipe(RequestUploadUrlSchema)) body: RequestUploadUrl
+    @Body(new ZodValidationPipe(RequestUploadUrlSchema)) body: RequestUploadUrl,
   ): Promise<UploadUrlResponse> {
     return this.audio.createUploadUrl(ownerId, body)
   }
@@ -58,7 +58,7 @@ export class AudioController {
   async proxyUpload(
     @CurrentUser('id') ownerId: string,
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
-    @Req() req: Request
+    @Req() req: Request,
   ): Promise<void> {
     const contentType = req.headers['content-type'] ?? 'audio/webm'
     let buffer: Buffer
@@ -83,7 +83,7 @@ export class AudioController {
   @Post(':id/transcribe')
   async startTranscription(
     @CurrentUser('id') ownerId: string,
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ): Promise<StartTranscriptionResponse> {
     return this.audio.startTranscription(id, ownerId)
   }
@@ -91,19 +91,20 @@ export class AudioController {
   // SSE stream for a specific audio asset. Merges real BullMQ QueueEvents
   // (active/progress/completed/failed) with a 25s heartbeat so intermediaries
   // don't close the connection during quiet periods.
-  //
-  // FIXME(S5): scope by JWT — currently guarded at class level via JwtAuthGuard,
-  // but no per-audio ownership check. Add once SSE auth is formalized.
   @Sse(':id/sse')
   streamProgress(
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string
+    @CurrentUser('id') ownerId: string,
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
   ): Observable<MessageEvent> {
-    const progress$ = this.events.streamFor(id).pipe(
-      map((ev): MessageEvent => ({ type: ev.phase, data: ev }))
-    )
+    // Ownership check: throws NotFoundException if the audio asset does not
+    // belong to the authenticated user, preventing cross-user progress leaks.
+    const ownership$ = from(this.audio.getAssetForOwner(id, ownerId)).pipe(mergeMap(() => EMPTY))
+    const progress$ = this.events
+      .streamFor(id)
+      .pipe(map((ev): MessageEvent => ({ type: ev.phase, data: ev })))
     const heartbeat$ = interval(25_000).pipe(
-      map((tick): MessageEvent => ({ type: 'heartbeat', data: { audioId: id, tick } }))
+      map((tick): MessageEvent => ({ type: 'heartbeat', data: { audioId: id, tick } })),
     )
-    return merge(progress$, heartbeat$)
+    return merge(ownership$, progress$, heartbeat$)
   }
 }
