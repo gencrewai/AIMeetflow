@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   ConflictException,
   Injectable,
@@ -14,6 +15,7 @@ import type {
   UserResponse
 } from '@meetflow/shared-types'
 import { AuthRepository, type AuthUserRow } from './auth.repository'
+import { RedisBlacklistService } from './redis-blacklist.service'
 
 export interface LoginResult {
   tokens: TokenResponse
@@ -35,6 +37,7 @@ interface AccessTokenPayload {
 interface RefreshTokenPayload {
   sub: string
   type: 'refresh'
+  jti: string
 }
 
 /**
@@ -63,8 +66,8 @@ const TIMING_DECOY_PASSWORD = 'dummy-password-for-timing-parity'
  *   - Access tokens: signed with JWT_SECRET, type='access', 15min default
  *   - Refresh tokens: signed with JWT_REFRESH_SECRET (separate secret), type='refresh', 7d
  *   - Type discriminator + secret separation prevents cross-token confusion
- *   - FIXME(S3): Redis blacklist for refresh rotation — until then, stolen
- *     refresh tokens remain valid for full TTL even after logout()
+ *   - Redis blacklist for refresh rotation — stolen refresh tokens are
+ *     invalidated on both refresh() and logout()
  */
 @Injectable()
 export class AuthService {
@@ -76,7 +79,8 @@ export class AuthService {
   constructor(
     private readonly repo: AuthRepository,
     private readonly jwt: JwtService,
-    private readonly config: ConfigService
+    private readonly config: ConfigService,
+    private readonly blacklist: RedisBlacklistService
   ) {
     this.accessTtlSeconds = Number(
       this.config.get<string>('JWT_ACCESS_TTL_SECONDS') ?? 900
@@ -149,23 +153,35 @@ export class AuthService {
       // Defense against access-as-refresh confusion attacks.
       throw new UnauthorizedException('invalid token type')
     }
+    if (payload.jti && await this.blacklist.isBlacklisted(payload.jti)) {
+      throw new UnauthorizedException('token has been revoked')
+    }
     const row = await this.repo.findById(payload.sub)
     if (!row) {
       throw new UnauthorizedException('user no longer exists')
     }
-    // FIXME(S3): Redis blacklist — check jti, then rotate + blacklist old jti.
     const pair = this.issueTokenPair(row)
+    // Blacklist the old refresh token's jti so it cannot be replayed.
+    if (payload.jti) {
+      await this.blacklist.blacklist(payload.jti, this.refreshTtlSeconds)
+    }
     return {
       tokens: pair.access,
       refreshToken: pair.refresh
     }
   }
 
-  async logout(_refreshToken: string): Promise<void> {
-    // FIXME(S3): Redis blacklist — store jti with TTL=refreshTtlSeconds so the
-    // token cannot be used again until natural expiry. Until then, the cookie
-    // clear in the controller is the only revocation path on the client side.
-    return
+  async logout(refreshToken: string): Promise<void> {
+    try {
+      const payload = await this.jwt.verifyAsync<RefreshTokenPayload>(refreshToken, {
+        secret: this.refreshSecret
+      })
+      if (payload.jti) {
+        await this.blacklist.blacklist(payload.jti, this.refreshTtlSeconds)
+      }
+    } catch {
+      // Token already expired or invalid — nothing to blacklist.
+    }
   }
 
   /**
@@ -188,7 +204,8 @@ export class AuthService {
     }
     const refreshPayload: RefreshTokenPayload = {
       sub: row.id,
-      type: 'refresh'
+      type: 'refresh',
+      jti: randomUUID()
     }
     // Access uses the default secret from JwtModule.registerAsync (JWT_SECRET).
     const accessToken = this.jwt.sign(accessPayload, {

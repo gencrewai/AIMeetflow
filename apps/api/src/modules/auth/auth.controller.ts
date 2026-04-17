@@ -8,6 +8,7 @@ import {
   Res,
   UsePipes
 } from '@nestjs/common'
+import { Throttle } from '@nestjs/throttler'
 import type { Request, Response } from 'express'
 import {
   LoginRequestSchema,
@@ -55,6 +56,7 @@ export class AuthController {
 
   @Post('signup')
   @HttpCode(HttpStatus.CREATED)
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @UsePipes(new ZodValidationPipe(SignupRequestSchema))
   async signup(@Body() body: SignupRequest): Promise<SignupResponseBody> {
     const user = await this.auth.signup(body)
@@ -63,6 +65,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @UsePipes(new ZodValidationPipe(LoginRequestSchema))
   async login(
     @Body() body: LoginRequest,
@@ -75,6 +78,7 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   async refresh(
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response
