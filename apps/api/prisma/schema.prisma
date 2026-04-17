@@ -153,6 +153,7 @@ model MeetingSummary {
   id                  String   @id @default(uuid()) @db.Uuid
   meetingId           String   @map("meeting_id") @db.Uuid
   transcriptVersionId String   @map("transcript_version_id") @db.Uuid
+  shortSummary        String?  @map("short_summary")
   summary             String
   decisions           String[]
   actionItems         String[] @map("action_items")

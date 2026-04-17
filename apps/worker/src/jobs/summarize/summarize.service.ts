@@ -49,6 +49,7 @@ export class SummarizeService {
         await tx.meetingSummary.update({
           where: { id: existing.id },
           data: {
+            shortSummary: llmResult.shortSummary || null,
             summary: llmResult.summary,
             decisions: llmResult.decisions,
             actionItems: llmResult.actionItems,
@@ -60,6 +61,7 @@ export class SummarizeService {
           data: {
             meetingId: data.meetingId,
             transcriptVersionId: data.transcriptVersionId,
+            shortSummary: llmResult.shortSummary || null,
             summary: llmResult.summary,
             decisions: llmResult.decisions,
             actionItems: llmResult.actionItems,

@@ -29,7 +29,12 @@ const TABS: ReadonlyArray<{ key: TabKey; label: string }> = [
 
 // ─── markdown helpers ────────────────────────────────────────────────────────
 
-/** Render simple markdown (###, -, **bold**) to React elements. */
+/** Inline format: **bold** → <b> */
+function inlineFormat(raw: string): string {
+  return raw.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+}
+
+/** Render markdown (# / ## / ### headings, - bullets, - [ ] checkboxes, **bold**) to React elements. */
 function renderSimpleMarkdown(text: string): JSX.Element {
   const lines = text.split('\n');
   const elements: JSX.Element[] = [];
@@ -40,23 +45,57 @@ function renderSimpleMarkdown(text: string): JSX.Element {
     const trimmed = line.trim();
     if (!trimmed) continue;
 
-    if (trimmed.startsWith('### ')) {
+    // # H1
+    if (trimmed.startsWith('# ') && !trimmed.startsWith('## ')) {
+      elements.push(
+        <h3
+          key={key++}
+          style={{
+            fontSize: 15,
+            fontWeight: 700,
+            color: 'var(--text-hi)',
+            margin: elements.length === 0 ? '0 0 10px' : '22px 0 10px',
+            letterSpacing: '-0.01em',
+          }}
+        >
+          {trimmed.slice(2)}
+        </h3>,
+      );
+    // ## H2
+    } else if (trimmed.startsWith('## ') && !trimmed.startsWith('### ')) {
       elements.push(
         <h4
+          key={key++}
+          style={{
+            fontSize: 13.5,
+            fontWeight: 600,
+            color: 'var(--text-hi)',
+            margin: elements.length === 0 ? '0 0 8px' : '16px 0 8px',
+            letterSpacing: '-0.01em',
+          }}
+        >
+          {trimmed.slice(3)}
+        </h4>,
+      );
+    // ### H3
+    } else if (trimmed.startsWith('### ')) {
+      elements.push(
+        <h5
           key={key++}
           style={{
             fontSize: 13,
             fontWeight: 600,
             color: 'var(--text-hi)',
-            margin: elements.length === 0 ? '0 0 8px' : '18px 0 8px',
+            margin: elements.length === 0 ? '0 0 6px' : '14px 0 6px',
             letterSpacing: '-0.01em',
           }}
         >
           {trimmed.slice(4)}
-        </h4>,
+        </h5>,
       );
-    } else if (trimmed.startsWith('- ')) {
-      const content = trimmed.slice(2).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    // - [ ] checkbox (unchecked)
+    } else if (trimmed.startsWith('- [ ] ')) {
+      const content = inlineFormat(trimmed.slice(6));
       elements.push(
         <div
           key={key++}
@@ -70,10 +109,54 @@ function renderSimpleMarkdown(text: string): JSX.Element {
             marginBottom: 2,
           }}
         >
-          <span style={{ color: 'var(--text-lo)', flexShrink: 0 }}>•</span>
+          <span style={{ flexShrink: 0, width: 14, height: 14, marginTop: 4, borderRadius: 3, border: '1.5px solid var(--text-lo)', display: 'inline-block' }} />
           <span dangerouslySetInnerHTML={{ __html: content }} />
         </div>,
       );
+    // - [x] checkbox (checked)
+    } else if (trimmed.startsWith('- [x] ') || trimmed.startsWith('- [X] ')) {
+      const content = inlineFormat(trimmed.slice(6));
+      elements.push(
+        <div
+          key={key++}
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+            fontSize: 13,
+            lineHeight: 1.7,
+            color: 'var(--text-lo)',
+            marginBottom: 2,
+            textDecoration: 'line-through',
+          }}
+        >
+          <span style={{ flexShrink: 0, width: 14, height: 14, marginTop: 4, borderRadius: 3, background: 'var(--accent)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            <svg width="9" height="9" viewBox="0 0 12 12" fill="none"><path d="M2.5 6l2.5 2.5 5-5" stroke="var(--on-accent)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </span>
+          <span dangerouslySetInnerHTML={{ __html: content }} />
+        </div>,
+      );
+    // - bullet
+    } else if (trimmed.startsWith('- ')) {
+      const content = inlineFormat(trimmed.slice(2));
+      elements.push(
+        <div
+          key={key++}
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+            fontSize: 13,
+            lineHeight: 1.7,
+            color: 'var(--text-mid)',
+            marginBottom: 2,
+          }}
+        >
+          <span style={{ color: 'var(--text-lo)', flexShrink: 0, marginTop: 1 }}>•</span>
+          <span dangerouslySetInnerHTML={{ __html: content }} />
+        </div>,
+      );
+    // plain text
     } else {
       elements.push(
         <p key={key++} style={{ fontSize: 13, lineHeight: 1.7, color: 'var(--text-mid)', margin: '0 0 4px' }}>
@@ -84,31 +167,6 @@ function renderSimpleMarkdown(text: string): JSX.Element {
   }
 
   return <>{elements}</>;
-}
-
-/** Extract the first markdown section body as a short overview for the sidebar. */
-function extractSidebarSummary(text: string): string {
-  const lines = text.split('\n');
-  const result: string[] = [];
-  let foundFirstSection = false;
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('### ')) {
-      if (foundFirstSection) break; // stop at second section
-      foundFirstSection = true;
-      continue;
-    }
-    if (foundFirstSection && trimmed.startsWith('- ')) {
-      result.push(trimmed.slice(2));
-    }
-  }
-
-  if (result.length === 0) {
-    // fallback: first 120 chars
-    return text.slice(0, 120) + (text.length > 120 ? '…' : '');
-  }
-  return result.join(' / ');
 }
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -1264,25 +1322,13 @@ function MeetingDetailPage(): JSX.Element {
                 </div>
               </div>
 
-              {/* Summary side card — shows meeting purpose overview, not full minutes */}
+              {/* Summary side card — short 3-5 line overview */}
               {summaryData?.summary && (
                 <div className="side-card">
-                  <p className="side-title">회의 개요</p>
-                  <p className="summary-body" style={{ whiteSpace: 'pre-wrap' }}>
-                    {extractSidebarSummary(summaryData.summary)}
+                  <p className="side-title">회의 요약</p>
+                  <p className="summary-body" style={{ whiteSpace: 'pre-wrap', fontSize: 12, lineHeight: 1.6, color: 'var(--text-mid)' }}>
+                    {summaryData.short_summary || summaryData.summary.slice(0, 200) + (summaryData.summary.length > 200 ? '…' : '')}
                   </p>
-                  {summaryData.decisions.length > 0 && (
-                    <div style={{ marginTop: 10 }}>
-                      <p style={{ fontSize: 10.5, fontWeight: 600, color: 'var(--text-lo)', textTransform: 'uppercase', marginBottom: 6 }}>
-                        결정사항
-                      </p>
-                      {summaryData.decisions.slice(0, 3).map((d, i) => (
-                        <p key={i} style={{ fontSize: 12, color: 'var(--text-mid)', lineHeight: 1.5, marginBottom: 2 }}>
-                          • {d}
-                        </p>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
 
