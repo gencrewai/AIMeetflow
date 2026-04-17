@@ -9,8 +9,22 @@ import type { LlmAdapter, LlmSummary } from './llm.adapter';
 export class StubLlmAdapter implements LlmAdapter {
   private readonly logger = new Logger(StubLlmAdapter.name);
 
-  async summarize(text: string): Promise<LlmSummary> {
-    this.logger.log(`stub LLM summarize — sanitized input length=${text.length}`);
+  async summarize(text: string, language?: string): Promise<LlmSummary> {
+    this.logger.log(`stub LLM summarize — sanitized input length=${text.length} lang=${language ?? 'ko'}`);
+
+    if (language === 'en') {
+      return {
+        summary:
+          '### Meeting Purpose\n- MVP final review kickoff\n\n' +
+          '### Key Discussion\n- Current progress sharing and remaining tasks review\n- Deployment timeline discussion\n\n' +
+          '### Progress\n- Overall progress approximately 90%\n- Core functionality verified\n\n' +
+          '### Issues & Risks\n- E2E test coverage insufficient\n- Deployment documentation not written\n\n' +
+          '### Next Steps\n- Complete deployment documentation by end of this week',
+        decisions: ['Proceed with MVP final review', 'Deployment schedule confirmed for this week'],
+        actionItems: ['[Dev Kim] Enhance E2E tests (due: 2026-04-20)', '[PM Park] Write deployment docs (due: 2026-04-18)'],
+      };
+    }
+
     return {
       summary:
         '### 회의 목적\n- 프로젝트 MVP 최종 점검 킥오프\n\n' +

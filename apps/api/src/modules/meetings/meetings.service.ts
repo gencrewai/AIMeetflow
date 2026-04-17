@@ -204,6 +204,7 @@ export class MeetingsService {
     const job = await this.summarizeQueue.add('summarize', {
       meetingId,
       transcriptVersionId: latestVersion.id,
+      language: meeting.language,
     }, {
       removeOnComplete: { age: 3600, count: 100 },
       removeOnFail: { age: 24 * 3600 },
@@ -240,6 +241,11 @@ export class MeetingsService {
     })
     if (!existing) return { enqueued: false }
 
+    const meeting = await this.prisma.meeting.findUnique({
+      where: { id: meetingId },
+      select: { language: true },
+    })
+
     const latest = await this.prisma.transcriptVersion.findFirst({
       where: { meetingId, isCurrent: true },
       orderBy: { createdAt: 'desc' },
@@ -250,6 +256,7 @@ export class MeetingsService {
     await this.summarizeQueue.add('summarize', {
       meetingId,
       transcriptVersionId: latest.id,
+      language: meeting?.language,
     }, {
       removeOnComplete: { age: 3600, count: 100 },
       removeOnFail: { age: 24 * 3600 },

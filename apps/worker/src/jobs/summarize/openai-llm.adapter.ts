@@ -7,7 +7,7 @@ import { ConfigService } from '@nestjs/config';
 import OpenAI from 'openai';
 import type { LlmAdapter, LlmSummary } from './llm.adapter';
 
-const SYSTEM_PROMPT = `당신은 전문 회의록 작성 AI입니다.
+const SYSTEM_PROMPT_KO = `당신은 전문 회의록 작성 AI입니다.
 주어진 회의 전사 텍스트를 분석하여 **구조화된 회의록**을 작성하세요.
 다음 JSON 형식으로만 응답하세요:
 
@@ -48,6 +48,58 @@ summary 필드에는 아래 섹션들을 **마크다운 형식**으로 작성하
 - action_items는 후속 작업 목록입니다. 가능하면 [담당자]와 (기한)을 포함하세요.
 - 전사 텍스트에서 명시적으로 언급된 내용만 작성하세요. 추측하지 마세요.`;
 
+const SYSTEM_PROMPT_EN = `You are a professional meeting minutes AI.
+Analyze the given meeting transcript and produce **structured meeting minutes**.
+Respond ONLY with the following JSON format:
+
+{
+  "summary": "(markdown text following the format below)",
+  "decisions": ["Decision 1", "Decision 2"],
+  "action_items": ["[Owner] Action item description (due: YYYY-MM-DD)", "..."]
+}
+
+## summary field rules
+
+Write the summary field using these **markdown sections**.
+Omit any section that has no relevant content.
+
+### Meeting Purpose
+- Why this meeting was held, in 1-2 sentences
+
+### Key Discussion
+- Organize by topic with sub-headings and discussion details
+- Include who said what and what conclusions were reached
+- Provide context and reasoning, not just bullet lists
+
+### Progress
+- Current progress, completed milestones
+- Include specific numbers if mentioned (e.g., "17 PRs merged, 90% complete")
+
+### Issues & Risks
+- Current problems, concerns, blockers
+- Include severity or impact if mentioned
+
+### Next Steps
+- Upcoming schedule, next meetings, milestones
+
+## Additional rules
+- Write in English.
+- Do not include any text outside the JSON.
+- Technical terms, code names, and proper nouns should remain in their original language.
+- decisions must be items that were **agreed upon or finalized** in the meeting. Do not include mere discussions.
+- action_items are follow-up tasks. Include [owner] and (due date) when possible.
+- Only write about content explicitly mentioned in the transcript. Do not speculate.`;
+
+function getSystemPrompt(language?: string): string {
+  return language === 'en' ? SYSTEM_PROMPT_EN : SYSTEM_PROMPT_KO;
+}
+
+function getUserPrompt(language?: string): string {
+  return language === 'en'
+    ? 'Please summarize the following meeting transcript:\n\n'
+    : '다음 회의 전사 내용을 요약해 주세요:\n\n';
+}
+
 interface OpenAiJsonResponse {
   summary?: string;
   decisions?: unknown[];
@@ -71,17 +123,17 @@ export class OpenAiLlmAdapter implements LlmAdapter {
     this.client = new OpenAI({ apiKey });
   }
 
-  async summarize(text: string): Promise<LlmSummary> {
+  async summarize(text: string, language?: string): Promise<LlmSummary> {
     this.logger.log(
-      `openai summarize — model=${this.model} inputLength=${text.length}`,
+      `openai summarize — model=${this.model} lang=${language ?? 'ko'} inputLength=${text.length}`,
     );
 
     const response = await this.client.chat.completions.create({
       model: this.model,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
-        { role: 'user', content: `다음 회의 전사 내용을 요약해 주세요:\n\n${text}` },
+        { role: 'system', content: getSystemPrompt(language) },
+        { role: 'user', content: `${getUserPrompt(language)}${text}` },
       ],
       temperature: 0.3,
     });
