@@ -152,7 +152,9 @@ export class AudioService {
         },
         {
           removeOnComplete: { age: 3600, count: 100 },
-          removeOnFail: { age: 24 * 3600 }
+          removeOnFail: { age: 24 * 3600 },
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
         }
       )
     } catch (err) {

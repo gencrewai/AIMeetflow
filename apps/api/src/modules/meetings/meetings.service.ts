@@ -162,6 +162,11 @@ export class MeetingsService {
     const job = await this.summarizeQueue.add('summarize', {
       meetingId,
       transcriptVersionId: latestVersion.id,
+    }, {
+      removeOnComplete: { age: 3600, count: 100 },
+      removeOnFail: { age: 24 * 3600 },
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
     })
 
     return {
@@ -203,6 +208,11 @@ export class MeetingsService {
     await this.summarizeQueue.add('summarize', {
       meetingId,
       transcriptVersionId: latest.id,
+    }, {
+      removeOnComplete: { age: 3600, count: 100 },
+      removeOnFail: { age: 24 * 3600 },
+      attempts: 3,
+      backoff: { type: 'exponential', delay: 5000 },
     })
     return { enqueued: true }
   }
