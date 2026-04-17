@@ -33,8 +33,8 @@ export class SummarizeService {
     //    No code path may call llm.summarize() with raw text.
     const sanitizedText = this.piiSanitizer.sanitize(transcriptText);
 
-    // 3. Call the LLM adapter with the sanitized text only.
-    const llmResult = await this.llm.summarize(sanitizedText);
+    // 3. Call the LLM adapter with the sanitized text and language hint.
+    const llmResult = await this.llm.summarize(sanitizedText, data.language);
 
     // 4. Persist summary to DB. There is no @@unique([meetingId, transcriptVersionId])
     //    on MeetingSummary, so a true upsert isn't available. Wrap findFirst + update/create

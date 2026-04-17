@@ -16,4 +16,5 @@ export const SUMMARIZE_QUEUE = 'summarize'
 export interface SummarizeJobData {
   meetingId: string
   transcriptVersionId: string
+  language?: string
 }

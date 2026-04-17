@@ -12,7 +12,7 @@ export interface LlmSummary {
 }
 
 export interface LlmAdapter {
-  summarize(text: string): Promise<LlmSummary>;
+  summarize(text: string, language?: string): Promise<LlmSummary>;
 }
 
 /** DI token for the adapter. */
