@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AudioMime } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
+import { queryKeys } from '../lib/queryKeys';
 
 const MAX_CONCURRENT = 2;
 
@@ -157,7 +158,7 @@ export function InlineUpload({ meetingId, onFileFinished }: InlineUploadProps): 
     setIsUploading(true);
     try {
       await runUploads(pending);
-      void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
     } finally {
       setIsUploading(false);
     }

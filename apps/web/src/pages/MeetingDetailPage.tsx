@@ -6,6 +6,7 @@ import { api, ApiError, type TranscriptSegment } from '../lib/api';
 import { useRealtimeTranscription } from '../hooks/useRealtimeTranscription';
 import { AppLayout } from '../components/AppLayout';
 import { InlineUpload } from '../components/InlineUpload';
+import { queryKeys } from '../lib/queryKeys';
 
 // ─── status → state-pill mapping ─────────────────────────────────────────────
 // Prototype pills: state-draft / state-active / state-ready / state-fail
@@ -133,7 +134,7 @@ function MeetingDetailPage(): JSX.Element {
   const rt = useRealtimeTranscription();
 
   const meetingQuery = useQuery<MeetingResponse, ApiError>({
-    queryKey: ['meeting', meetingId],
+    queryKey: queryKeys.meetings.detail(meetingId!),
     queryFn: () => api.meetings.get(meetingId!),
     enabled: !!meetingId,
     refetchInterval: (query) => (query.state.data?.status === 'ready' ? false : 3000),
@@ -141,7 +142,7 @@ function MeetingDetailPage(): JSX.Element {
 
   const [summaryRequested, setSummaryRequested] = useState(false);
   const summaryQuery = useQuery({
-    queryKey: ['meeting-summary', meetingId],
+    queryKey: queryKeys.meetings.summary(meetingId!),
     queryFn: () => api.meetings.getSummary(meetingId!),
     enabled: !!meetingId && (meetingQuery.data?.status === 'ready' || transcript.length > 0),
     refetchInterval: (query) =>
@@ -158,7 +159,7 @@ function MeetingDetailPage(): JSX.Element {
     mutationFn: () => api.meetings.requestSummary(meetingId!),
     onSuccess: () => {
       setSummaryRequested(true);
-      void queryClient.invalidateQueries({ queryKey: ['meeting-summary', meetingId] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.summary(meetingId!) });
     },
     onError: (err) => {
       setError(err instanceof Error ? err.message : String(err));
@@ -182,15 +183,15 @@ function MeetingDetailPage(): JSX.Element {
 
   const langMutation = useMutation({
     mutationFn: (lang: MeetingLanguage) => api.meetings.update(meetingId!, { language: lang }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId!) }),
   });
 
   const titleMutation = useMutation({
     mutationFn: (title: string) => api.meetings.update(meetingId!, { title }),
     onSuccess: () => {
       setTitleDirty(false);
-      void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
-      void queryClient.invalidateQueries({ queryKey: ['meetings'] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId!) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.all });
     },
     onError: (err) => setError(err instanceof Error ? err.message : '제목 저장 실패'),
   });
@@ -231,7 +232,7 @@ function MeetingDetailPage(): JSX.Element {
       void api.meetings
         .saveRealtimeTranscript(meetingId, captured)
         .then(() => {
-          void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
           void queryClient.invalidateQueries({ queryKey: ['meeting-transcript', meetingId] });
         })
         .catch((err) => {
@@ -400,7 +401,7 @@ function MeetingDetailPage(): JSX.Element {
       <InlineUpload
         meetingId={meetingId}
         onFileFinished={() => {
-          void queryClient.invalidateQueries({ queryKey: ['meeting', meetingId] });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
         }}
       />
     );

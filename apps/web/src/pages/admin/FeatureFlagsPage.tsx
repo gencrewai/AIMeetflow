@@ -2,19 +2,20 @@ import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { AdminRealtimeSttConfigResponse, UpdateRealtimeSttConfigRequest } from '@meetflow/shared-types'
 import { api, type ApiError } from '../../lib/api'
+import { queryKeys } from '../../lib/queryKeys'
 import AdminLayout from './AdminLayout'
 
 function FeatureFlagsPage(): JSX.Element {
   const queryClient = useQueryClient()
   const { data, isLoading, isError, error } = useQuery<AdminRealtimeSttConfigResponse, ApiError>({
-    queryKey: ['admin', 'stt', 'realtime'],
+    queryKey: queryKeys.admin.sttRealtime,
     queryFn: () => api.admin.getRealtimeSttConfig(),
   })
 
   const updateMutation = useMutation({
     mutationFn: (body: UpdateRealtimeSttConfigRequest) => api.admin.updateRealtimeSttConfig(body),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'stt', 'realtime'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.admin.sttRealtime })
     },
   })
 

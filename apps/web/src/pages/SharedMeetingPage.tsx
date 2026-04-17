@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { SharedMeetingResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
+import { queryKeys } from '../lib/queryKeys';
 
 function formatMs(ms: number): string {
   const s = Math.floor(ms / 1000);
@@ -13,7 +14,7 @@ function SharedMeetingPage(): JSX.Element {
   const { token } = useParams<{ token: string }>();
 
   const { data, isLoading, error } = useQuery<SharedMeetingResponse, ApiError>({
-    queryKey: ['shared', token],
+    queryKey: queryKeys.shared(token!),
     queryFn: () => api.shares.getShared(token!),
     enabled: !!token,
   });

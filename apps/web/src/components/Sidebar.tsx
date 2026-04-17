@@ -5,8 +5,7 @@ import type { MeetingResponse } from '@meetflow/shared-types';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { useTheme } from '../contexts/ThemeContext';
-
-const MEETINGS_QUERY_KEY = ['meetings'] as const;
+import { queryKeys } from '../lib/queryKeys';
 
 const STATUS_DOT: Record<string, { color: string; pulse: boolean }> = {
   draft: { color: 'var(--text-muted)', pulse: false },
@@ -282,20 +281,20 @@ export function Sidebar(): JSX.Element {
   const createMutation = useMutation({
     mutationFn: () => api.meetings.create({ title: '제목 없는 회의', language: 'ko' }),
     onSuccess: (meeting) => {
-      void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.all });
       navigate(`/meetings/${meeting.id}`);
     },
   });
 
   const meetingsQuery = useQuery<MeetingResponse[], ApiError>({
-    queryKey: MEETINGS_QUERY_KEY,
+    queryKey: queryKeys.meetings.all,
     queryFn: () => api.meetings.list(),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.meetings.remove(id),
     onSuccess: (_data, deletedId) => {
-      void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.all });
       if (activeMeetingId === deletedId) navigate('/meetings');
     },
   });
@@ -304,7 +303,7 @@ export function Sidebar(): JSX.Element {
     mutationFn: ({ id, title: t }: { id: string; title: string }) =>
       api.meetings.update(id, { title: t }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: MEETINGS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.all });
     },
   });
 
